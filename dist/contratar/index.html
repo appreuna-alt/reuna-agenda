@@ -118,9 +118,16 @@ $('brief').onsubmit=async e=>{e.preventDefault();$('done').textContent=$('err').
   $('done').textContent='Briefing recebido pelo serviço de envio. Abrindo a Kiwify…'
   location.assign(pay.href)
  }catch(err){
-  $('done').textContent=''
-  if(err.message?.startsWith('O recebimento')||err.message?.startsWith('Não foi possível'))throw err
-  throw Error('Não foi possível confirmar o envio. Confira sua conexão e tente novamente. Protocolo '+ref+'.')
+  // Plano B: FormSubmit indisponível ou sem ativação. Não trava a venda.
+  const fb={protocolo:ref,empresa:c.name,responsavel:owner,email,plano:names[plan],briefing:summary,logo:c.logo||null,fotos:c.photos.map(p=>p.src)}
+  const file=new Blob([JSON.stringify(fb,null,1)],{type:'application/json'}),a=document.createElement('a')
+  a.href=URL.createObjectURL(file);a.download='briefing-reuna-'+ref+'.json';document.body.append(a);a.click();a.remove()
+  const body='Protocolo: '+ref+'\nEmpresa: '+c.name+'\nResponsável: '+owner+'\nE-mail: '+email+'\nPlano: '+names[plan]+'\n\n'+String(summary).slice(0,1500)+'\n\n(Anexe o arquivo briefing-reuna-'+ref+'.json que acabou de ser baixado.)'
+  window.open('mailto:appreuna@gmail.com?subject='+encodeURIComponent('Briefing Reúna '+ref)+'&body='+encodeURIComponent(body),'_blank')
+  const pay=new URL(KiwifyReuna.link(plan,'implantacao'));pay.searchParams.set('sck',ref)
+  $('done').textContent='Briefing salvo no seu aparelho (protocolo '+ref+'). Envie o e-mail que abriu com o arquivo anexado. Abrindo a Kiwify…'
+  setTimeout(()=>location.assign(pay.href),4000)
+  return
  }finally{clearTimeout(timer);$('prev').disabled=false;$('next').textContent='Enviar e ir ao pagamento'}
 
  }catch(e){$('err').textContent=e.message}
@@ -243,7 +250,7 @@ function show(focus=true){
  })
  fields.insertAdjacentHTML('beforeend','<h2>Contato da empresa</h2><p>Responsável e e-mail de contato</p>')
  fields.append($('owner'),$('email'))
- fields.insertAdjacentHTML('beforeend','<p><label><input type=checkbox id=aceite> Autorizo o envio dos dados e imagens pelo FormSubmit à Reúna para preparar a agenda e entrar em contato sobre o pedido. Tenho permissão para usar as imagens e li o <a target=_blank href="/privacidade/">aviso de privacidade</a>.</label></p>')
+ fields.insertAdjacentHTML('beforeend','<p><label><input type=checkbox id=aceite> Autorizo o envio dos dados e imagens à Reúna (pelo FormSubmit ou por e-mail) para preparar a agenda e entrar em contato sobre o pedido. Tenho permissão para usar as imagens e li o <a target=_blank href="/privacidade/">aviso de privacidade</a>.</label></p>')
  }else if(k==='services'){
  if(!rows().length)add()
  idx=Math.min(rows().length-1,idx)
