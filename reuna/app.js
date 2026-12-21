@@ -101,7 +101,7 @@ function item(j){
 const jobs=arr=>'<div class=grid>'+(arr.map(item).join('')||empty)+'</div>'
 function crm(){let groups=[[],[],[],[]];state.jobs.filter(j=>j.due).forEach(j=>groups[j.due<state.today?1:j.due<=plus(state.today,7)?0:3].push(j));groups[2]=active()
  return groups.map((a,i)=>`<article><h2>${['Próximos 7 dias','Em atraso','Agendamentos ativos','Mais adiante'][i]} · ${a.length}</h2>${a.sort((x,y)=>(x.due||x.day).localeCompare(y.due||y.day)).map(j=>`<div class=list><b>${esc(j.name)}</b> · ${esc(c.services[j.svc].title)}<small>${fmt(j.due||j.day)} · ${i===2?time(j.start):j.notice?'Aviso autorizado':'Sem aviso'}</small>${j.due?`<form class=inline id="return-${j.id}"><label>Alterar retorno<input type=date required name=day min=${state.today} value=${j.due}></label><button>Salvar data</button></form>`:''}</div>`).join('')}</article>`).join('')}
-function company(){return `<div class=row><h2>Agenda</h2><small>${active().length} reservas · Horário de Brasília</small></div>${daily()}${jobs(active().filter(j=>!dayFilter||j.day===dayFilter))}<details><summary>Histórico e cancelamentos</summary>${jobs(state.jobs.filter(j=>j.status!=='marcado'))}</details>`}
+function company(){return morningPanel()+`<div class=row><h2>Agenda</h2><small>${active().length} reservas · Horário de Brasília</small></div>${daily()}${jobs(active().filter(j=>!dayFilter||j.day===dayFilter))}<details><summary>Histórico e cancelamentos</summary>${jobs(state.jobs.filter(j=>j.status!=='marcado'))}</details>`}
 function settings(){return `<form id=settings class=panel><h2>Expediente da equipe</h2><div class=days>${['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'].map((d,i)=>`<label><input type=checkbox name=week value=${i} ${c.week.includes(i)?'checked':''}> ${d}</label>`).join('')}</div><div class=inline>${field('Abertura','open','time',time(c.open))+field('Fechamento','end','time',time(c.end))}</div><label>Política de remarcação<textarea name=policy maxlength=500 required>${esc(c.policy)}</textarea></label><label><input type=checkbox name=club ${c.club?'checked':''}> Cartão fidelidade</label>${send('Salvar expediente')}</form><article><h2>Catálogo</h2>${c.services.map(x=>`<p>${esc(x.title)} · ${x.minutes} min · ${money(x.price)}</p>`).join('')}<small>Equipe · ${esc(c.team.join(', '))}</small></article>`}
 function clients(){return `<article><h2>Cadastro de clientes</h2><a target=_blank href="/cliente?empresa=${c.slug}">${location.origin}/cliente?empresa=${c.slug}</a></article><div class=grid>${state.clients.map(x=>`<article><h3>${esc(x.name)}</h3>${esc(x.email)}<small>${esc(x.whatsapp||x.phone||"")} ${x.birthday?" · Aniversário "+esc(x.birthday.split("-").reverse().join("/")):""}</small><small>${state.jobs.filter(j=>j.client===x.id&&j.status==='concluído').length} visitas concluídas</small></article>`).join('')}</div>`}
 function customer(){
@@ -140,10 +140,10 @@ function paint(){
  main.innerHTML='<h1>'+esc(state.name)+'</h1><article><h2>Agenda aguardando liberação</h2>'+(state.order?'<p>Pedido '+esc(state.order.ref.slice(0,10))+' · Plano '+plans[state.order.plan]+'</p>':'')+'<p>Em caso de dúvida, fale com a Reúna pelo e-mail appreuna@gmail.com.</p>'+(state.checkout?'<p><a class="btn action" href="'+esc(state.checkout)+'">Pagar implantação na Kiwify</a></p><small>Se já pagou, aguarde a conferência. Não repita o pagamento.</small>':'')+'</article>'+btn('Atualizar','refresh')+btn('Sair','logout');return
  }
  
- let tabs=role==='admin'?['Empresas','Nova empresa','Suporte','Assinaturas e planilha']:role==='empresa'?['Agenda','Retornos','Clientes','Configuração','Suporte','Vitrine e preços','Avisos']:['Visão geral','Histórico','Avisos','Portfólio']
+ let tabs=role==='admin'?['Empresas','Nova empresa','Suporte','Assinaturas e planilha']:role==='empresa'?['Agenda','Retornos','Clientes','Configuração','Suporte','Vitrine e preços','Avisos','Caixa']:['Visão geral','Histórico','Avisos','Portfólio']
  tabs.push('Conta')
  document.body.style.setProperty('--brand',c?.color||'#4455DE')
- let body=tab===tabs.length-1?()=>profileForm()+`<form id=password class=panel><h2>Alterar senha</h2>${esc(state.email)}${field('Senha atual','old','password')+pass+send('Salvar e encerrar outras sessões')}</form>`:({admin:[admin,create,support,report],empresa:[company,crm,clients,settings,support,brand,tips],cliente:[customer,()=>jobs(state.jobs.filter(j=>j.status!=='marcado')),messages,portfolio]})[role][tab]
+ let body=tab===tabs.length-1?()=>profileForm()+`<form id=password class=panel><h2>Alterar senha</h2>${esc(state.email)}${field('Senha atual','old','password')+pass+send('Salvar e encerrar outras sessões')}</form>`:({admin:[admin,create,support,report],empresa:[company,crm,clientRecords,settings,support,brand,tips,cashPanel],cliente:[customer,()=>jobs(state.jobs.filter(j=>j.status!=='marcado')),messages,portfolio]})[role][tab]
  if(role==="cliente")return clientPanel(tabs,body)
  main.innerHTML=`<div class=row><small>${esc(state.email)}</small><div>${btn('Atualizar','refresh')+btn('Sair','logout')}</div></div>${state.monthly?'<p><a href="'+esc(state.monthly)+'">Contratar mensalidade pela Kiwify</a> · Somente se ainda não assinou</p>':''}<section class=hero>${c?.logo?`<img class=brandlogo alt="Logotipo" src="${c.logo}">`:""}<em>${esc(c?.name||'Estúdio Amaral')} · ${fmt(state.today)}</em><h1>${role==='cliente'?'Olá, '+esc(state.name):esc(state.name)}</h1></section><nav>${tabs.map((t,i)=>btn(t,'tab',i,i===tab?'selected':'')).join('')}</nav><div id=body>${body()}</div>`
 }
@@ -166,6 +166,8 @@ main.onclick=async e=>{
  const el=e.target.closest('[data-act]');if(!el)return
  let {act,id}=el.dataset;id=+id;el.disabled=true
  try{
+ if(act==='pushOn'||act==='pushOff'){await deviceNotice(act==='pushOn');return}
+ if(act==='voidentry'&&!confirm('Estornar este lançamento? Ele continuará no histórico.'))return
  if(act==='original'){const item=await api('briefing',{id});let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(item,null,2)],{type:'application/json'}));a.download='pedido-'+id+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);return}
  if(['export','monthly'].includes(act)){csv(act==='monthly');return}
  if(['today','all'].includes(act)){dayFilter=act==='today'?state.today:'';paint();return}
@@ -188,6 +190,10 @@ main.onsubmit=async e=>{
  e.submitter.disabled=true
  try{
  if(id)data.id=+id
+ if(op==='entry'){
+ data.cents=Math.round(Number(data.amount)*100);data.client=Number(data.client)||null;data.booking=Number(data.booking)||null
+ data.nonce=f.dataset.nonce ||= crypto.randomUUID()
+ }
  if(op==='offers'){if(!confirm('Publicar estes links de pagamento para os respectivos planos? Confira os valores no painel Kiwify.'))return;data.values=Array.from({length:6},(_,i)=>data['url'+i])}
  if(op==='contract'){if(data.status==='Ativa'&&!confirm('Você conferiu a contratação e quer liberar a agenda para a empresa e seus clientes?'))return;data.fee=Math.round(+data.fee*100);if(data.status!=='Ativa'&&!confirm('Confirmar alteração e encerrar os acessos desta empresa?'))return}
  if(op==='catalog')data={values:c.services.map((s,i)=>Math.round(+data['p'+i]*100))}
@@ -201,7 +207,7 @@ main.onsubmit=async e=>{
  if(op==='create'){if(data.file.size>12500000)throw Error('Arquivo grande.');data.cfg=JSON.parse(await data.file.text());data.cfg=data.cfg.original||data.cfg;delete data.file}
  if(op==='finish'){data.days=+data.days;data.id=+id}
  if(op==='settings'){for(let k of ['open','end']){let [h,m]=data[k].split(':');data[k]=60*h+Number(m)}data.week=fd.getAll('week').map(Number);data.club=fd.has('club')}
- await api(op,data);if(!['settings','ticket','catalog','brand','tips','profile','contract','follow','return'].includes(op))tab=0
+ await api(op,data);if(!['entry','settings','ticket','catalog','brand','tips','profile','contract','follow','return'].includes(op))tab=0
  await load();toast(['login','register'].includes(op)?'Acesso confirmado.':'Salvo no banco de dados.')
  }catch(e){toast(e.message)}finally{e.submitter.disabled=false}
 }

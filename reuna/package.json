@@ -1,1 +1,1 @@
-{"name":"reuna-central","private":true,"type":"module","dependencies":{"nodemailer":"10.6.10"}}
+{"name":"reuna-central","private":true,"type":"module","dependencies":{"nodemailer":"10.6.10","web-push":"^3.6.7"}}

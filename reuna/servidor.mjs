@@ -1,3 +1,4 @@
+import {gestao} from './gestao.mjs'
 import {queue,gmail} from './correio.mjs'
 import nodemailer from 'nodemailer'
 import http from 'node:http'
@@ -183,6 +184,7 @@ function throttle(req,scope,n){
  attempts.set(k,[...arr,now])
 }
 setInterval(()=>{for(const [k,a] of attempts)if(a.at(-1)<Date.now()-60000)attempts.delete(k)},60000).unref()
+const crm=gestao({db,dir,all,one,run,check,today,plus,clock,tx})
 const port=Number(process.env.PORT||18845),base=process.env.RENDER_EXTERNAL_HOSTNAME||'127.0.0.1:'+port
 const origin=(process.env.RENDER_EXTERNAL_HOSTNAME?'https://':'http://')+base
 async function api(req,res,role,op,b){
@@ -249,6 +251,7 @@ async function api(req,res,role,op,b){
  if(manager){const p=one('SELECT plan,ref FROM pedidos WHERE company=?',cid);if(p)r.monthly=checkoutURL(p.plan,'mensalidade',p.ref)}
  r.cfg=customer?{...publicCfg(c),...media(c,c.services.length),...locationFields(c)}:c; if(customer)r.messages=inbox(u,c)
  r.jobs=all(`SELECT b.*,pr.cents,u.name,v.done,v.stamp,v.due,v.notice FROM bookings b LEFT JOIN prices pr ON pr.booking=b.id JOIN users u ON b.client=u.id LEFT JOIN visits v ON v.booking=b.id WHERE b.company=? ${customer?'AND b.client=?':''} ORDER BY day DESC,start DESC`,...(customer?[cid,uid]:[cid]))
+ if(manager)Object.assign(r,crm.state(cid))
  if(manager)r.clients=all("SELECT id,name,email FROM users WHERE role='cliente' AND company=?",cid).map(x=>({...x,...profile(x.id)}))
  }
  return r
@@ -259,6 +262,7 @@ async function api(req,res,role,op,b){
  }
  return tx(()=>{
  let id=Number.isSafeInteger(b.id)?b.id:0
+ if(manager&&['entry','voidentry','device'].includes(op)){const result=crm.change(cid,uid,c,op,b);audit(op,id);return result}
  if(op==='profile'){
  let name=textValue(b.name,70),email=textValue(b.email,150).toLowerCase()
  check(name&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)&&!one('SELECT 1 FROM users WHERE email=? AND role=? AND id!=? AND (role!=? OR company=?)',email,role,uid,'cliente',cid),'Confira o nome e o e-mail, que deve ser único.',400)
@@ -360,6 +364,8 @@ const server=http.createServer(async(req,res)=>{
  check(req.headers.host===base)
  let path=new URL(req.url,origin).pathname
  if(req.method==='GET'){
+ if(path==='/avisos.js'||path==='/gestao.js'){res.setHeader('Content-Type','text/javascript');return res.end(fs.readFileSync(root+path.slice(1)))}
+ if(path==='/empresa.webmanifest'){res.setHeader('Content-Type','application/manifest+json');return res.end(JSON.stringify({name:'Reúna Empresa',short_name:'Reúna',start_url:'/empresa',scope:'/',display:'standalone',theme_color:'#4455de',icons:[{src:'/publico/Favicon.svg',sizes:'any',type:'image/svg+xml'}]}))}
  if(path==='/briefing'){res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");res.setHeader('Content-Type','text/html;charset=utf-8');return res.end(fs.readFileSync(root+'Briefing.html'))}
  const landingAssets={'/publico/site.css':['site.css','text/css'],'/publico/Favicon.svg':['Favicon.svg','image/svg+xml'],'/publico/Reuna-branco.svg':['Reuna-branco.svg','image/svg+xml'],...Object.fromEntries(['unhas','Cereja','cabelo2','sobrancelhas1','barbearia1','massagem1','fisio1'].map(n=>['/publico/'+n+'.jpg',[n+'.jpg','image/jpeg']]))}
  if(landingAssets[path]){let [name,mime]=landingAssets[path];res.setHeader('Content-Type',mime);return res.end(fs.readFileSync(root+'publico/'+name))}
