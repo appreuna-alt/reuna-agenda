@@ -339,10 +339,12 @@ const server=http.createServer(async(req,res)=>{
  let path=new URL(req.url,origin).pathname
  if(req.method==='GET'){
  if(path==='/briefing'){res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");res.setHeader('Content-Type','text/html;charset=utf-8');return res.end(fs.readFileSync(root+'Briefing.html'))}
+ const landingAssets={'/publico/site.css':['site.css','text/css'],'/publico/Favicon.svg':['Favicon.svg','image/svg+xml'],'/publico/Reuna-branco.svg':['Reuna-branco.svg','image/svg+xml'],...Object.fromEntries(['unhas','Cereja','cabelo2','sobrancelhas1','barbearia1','massagem1','fisio1'].map(n=>['/publico/'+n+'.jpg',[n+'.jpg','image/jpeg']]))}
+ if(landingAssets[path]){let [name,mime]=landingAssets[path];res.setHeader('Content-Type',mime);return res.end(fs.readFileSync(root+'publico/'+name))}
  if(path==='/publico/Reuna.svg'){res.setHeader('Content-Type','image/svg+xml');return res.end(fs.readFileSync(root+'Reuna.svg'))}
- let file=({'/privacidade':'privacidade.html','/app.js':'app.js','/app.css':'app.css'})[path]||(['/','/admin','/empresa','/cliente'].includes(path)?'index.html':null)
+ let file=({'/privacidade':'privacidade.html','/app.js':'app.js','/app.css':'app.css'})[path]||(path==='/'?'index.html':['/admin','/empresa','/cliente'].includes(path)?'app.html':null)
  check(file,'Página não encontrada',404)
- res.setHeader('Content-Type',({'privacidade.html':'text/html','index.html':'text/html','app.css':'text/css','app.js':'text/javascript'})[file]+';charset=utf-8');return res.end(fs.readFileSync(root+file))
+ res.setHeader('Content-Type',({'privacidade.html':'text/html','index.html':'text/html','app.html':'text/html','app.css':'text/css','app.js':'text/javascript'})[file]+';charset=utf-8');return res.end(fs.readFileSync(root+file))
  }
  let match=path.match(/^\/api\/(admin|empresa|cliente)\/([a-z]+)$/)
  check(match&&req.method==='POST'&&req.headers.origin===origin&&req.headers['content-type']==='application/json')
