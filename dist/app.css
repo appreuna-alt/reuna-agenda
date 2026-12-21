@@ -36,3 +36,6 @@ body.virela{background:#fffaf6;--line:#eadbd1;--muted:#71574d}
 .virela .demoNav{background:#f2e7df}
 
 .atelier:not(.virela) .room{border-radius:20px;object-position:50% 60%}.atelier:not(.virela) .examplesGrid img,.atelier:not(.virela) .tile img{border-radius:16px;object-fit:cover}.atelier:not(.virela) .workspace{border-radius:20px;overflow:hidden}.atelier:not(.virela) .workspace .room{border-radius:0}
+
+.dawn{margin:18px 0 28px;background:#e5ebff;color:#1d2132;padding:22px;border-radius:16px}.virela .dawn{background:#f2e3d6;color:#40231f}.dawn h2{margin:10px 0;font-size:28px}.dawn p{margin:8px 0 12px}.dawn summary,.record summary,#body>article summary{cursor:pointer;padding:10px 0}.balances .stat{font-size:clamp(21px,3vw,32px)}.balances article{padding:16px}.balances article:first-child{background:#e5ebff}.balances article:nth-child(2){background:#fff5d4}.balances article:last-child{background:#282539;color:white}.balances article:last-child *{color:white}.record[hidden]{display:none}.desk{flex-wrap:wrap}.desk aside{right:0}.desk details{margin-left:auto}
+@media(max-width:520px){nav.desk{display:flex;gap:4px;justify-content:space-between}nav.desk button,nav.desk summary{font-size:14px;padding:10px 2px;min-width:0}nav.desk details{margin:0}.balances{grid-template-columns:1fr 1fr}.balances article:last-child{grid-column:1/-1}}

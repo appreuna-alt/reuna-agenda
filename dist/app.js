@@ -6,6 +6,7 @@ const btn=(text,action,id='',cls='')=>`<button type=button data-act="${action}" 
 const field=(label,n,type='text',v='')=>`<label>${label}<input name="${n}" type="${type}" required value="${esc(v)}" ${type==='password'?'minlength=12 maxlength=128':''}></label>`
 const email=field('E-mail','email','email'),pass=field('Senha · mínimo de 12 caracteres','pass','password'),empty='<article>Nada por aqui ainda.</article>'
 let state,c,tab=role==='empresa'?1:0,timer,editing,registering=false,request=0
+if(role==='empresa'&&location.hash==='#caixa')tab=7
 const slug=new URLSearchParams(location.search).get('empresa')||'virela'
 $('area').textContent=labels[role]||'Central de acesso'
 function toast(t){clearTimeout(timer);$('toast').textContent=t;$('toast').hidden=false;timer=setTimeout(()=>$('toast').hidden=true,4800)}
@@ -79,7 +80,7 @@ function item(j){
  return `<article class=accent><em>${fmt(j.day)}　·　${time(j.start)} – ${time(j.end)}</em><h2>${role==='empresa'?esc(j.name):esc(s.title)}</h2><p>${role==='empresa'?esc(s.title)+' · ':''}${esc(c.team[j.staff])} · ${money(j.cents==null?s.price:j.cents/100)}</p>${pending?`<small>Aviso de retorno ${j.consent?'autorizado':'desligado'}</small>${role==='empresa'?(can?`<form id="finish-${j.id}" class=inline><label>Retorno em dias · 0 sem retorno<input type=number min=0 max=365 required name=days value="${s.repeat}"></label><button class=action>Concluir${c.club?' + 1 selo':''}</button></form>`:''):btn('Remarcar','move',j.id,'action')+(j.consent?btn('Desligar aviso','off',j.id):'')}${btn('Cancelar','cancel',j.id)}`:`<span class=pill>${j.status}${j.stamp?' · +1 selo':''}</span>`}</article>`
 }
 const jobs=arr=>'<div class=grid>'+(arr.map(item).join('')||empty)+'</div>'
-function company(){return `<div class=row><h2>Agenda</h2><small>${active().length} reservas · Horário de Brasília</small></div>${daily()}${jobs(active().filter(j=>!dayFilter||j.day===dayFilter))}<details><summary>Histórico e cancelamentos</summary>${jobs(state.jobs.filter(j=>j.status!=='marcado'))}</details>`}
+function company(){return morningPanel()+`<div class=row><h2>Agenda</h2><small>${active().length} reservas · Horário de Brasília</small></div>${daily()}${jobs(active().filter(j=>!dayFilter||j.day===dayFilter))}<details><summary>Histórico e cancelamentos</summary>${jobs(state.jobs.filter(j=>j.status!=='marcado'))}</details>`}
 function settings(){return `<form id=settings class=panel><h2>Expediente da equipe</h2><div class=days>${['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'].map((d,i)=>`<label><input type=checkbox name=week value=${i} ${c.week.includes(i)?'checked':''}> ${d}</label>`).join('')}</div><div class=inline>${field('Abertura','open','time',time(c.open))+field('Fechamento','end','time',time(c.end))}</div><label>Política de remarcação<textarea name=policy maxlength=500 required>${esc(c.policy)}</textarea></label><label><input type=checkbox name=club ${c.club?'checked':''}> Cartão fidelidade</label>${send('Salvar expediente')}</form><article><h2>Catálogo</h2>${c.services.map(x=>`<p>${esc(x.title)} · ${x.minutes} min · ${money(x.price)}</p>`).join('')}<small>Equipe · ${esc(c.team.join(', '))}</small></article>`}
 function clients(){return `<article><h2>Cadastro de clientes</h2><a target=_blank href="/cliente/?empresa=${c.slug}">${location.origin}/cliente/?empresa=${c.slug}</a></article><div class=grid>${state.clients.map(x=>`<article><h3>${esc(x.name)}</h3>${esc(x.email)}<small>${esc(x.whatsapp||x.phone||"")} ${x.birthday?" · Aniversário "+esc(x.birthday.split("-").reverse().join("/")):""}</small><small>${state.jobs.filter(j=>j.client===x.id&&j.status==='concluído').length} visitas concluídas</small></article>`).join('')}</div>`}
 const glyphs=[
@@ -131,7 +132,7 @@ function crm(){
  let groups=[[],[],active(),[]],names=['Próximos','Em atraso','Agendados','Mais adiante']
  for(let j of state.jobs.filter(x=>x.due))groups[j.due<state.today?1:j.due<=plus(state.today,7)?0:3].push(j)
  let rows=groups.flatMap((g,i)=>g.map(j=>({j,i}))).filter(x=>category<0?x.i!==3:x.i===category).sort((a,b)=>(a.j.due||a.j.day).localeCompare(b.j.due||b.j.day))
- return `${cover?'<div class=workspace>'+banner()+'<div><em>Minha agenda</em><h2>Olá, '+esc(c.team[0])+'.</h2>'+btn('Ver vitrine','tab',5,'light')+'</div></div>':''}<div class=heading><h1>Retornos</h1><small>${pretty(state.today)}</small></div><p class=muted>Veja quem precisa voltar nos próximos 7 dias e quem já marcou.</p>
+ return `${cover?'<div class=workspace>'+banner()+'<div><em>Minha agenda</em><h2>Olá, '+esc(c.team[0])+'.</h2>'+btn('Ver vitrine','tab',5,'light')+'</div></div>':''}${morningPanel()}<div class=heading><h1>Retornos</h1><small>${pretty(state.today)}</small></div><p class=muted>Veja quem precisa voltar nos próximos 7 dias e quem já marcou.</p>
  ${filters(names.slice(0,3),groups.map(g=>g.length))}
  <div class=heading><h2>${names[category]||'Clientes e serviços'} · ${rows.length}</h2>${category>=0?btn('Ver resumo','clear'):groups[3].length?btn('Mais adiante · '+groups[3].length,'filter',3):''}</div>
  ${rows.map(({j,i})=>`<div class="line follow"><div><span class="label tone${i}">${names[i]}</span><h3>${esc(j.name)} · ${esc(c.services[j.svc].title)}</h3><small>${fmt(j.due||j.day)}${i===2?' às '+time(j.start)+(past(j)?' · Pendente':''):j.notice?' · Aviso autorizado':' · Sem aviso'}</small></div>${i===2?btn('Ver horário','day',j.id):`<details><summary>Ajustar data</summary><form id="return-${j.id}" class=inline><label>Retorno<input type=date required name=day min=${state.today} value=${j.due}></label><button class=action>Salvar</button></form></details>`}</div>`).join('')||empty}<small>Demonstração · Avisos somente no aplicativo</small>`
@@ -186,12 +187,12 @@ function paint(){
  $('examples').innerHTML='<span>Demonstração</span>'+(role==='admin'?'':'<select aria-label="Trocar empresa">'+state.demos.map(x=>'<option value="'+esc(x.slug)+'" '+(x.slug===c.slug?'selected':'')+'>'+esc(x.name)+'</option>').join('')+'</select>')
  if(role!=='admin')$('examples').querySelector('select').onchange=e=>location.search='?empresa='+encodeURIComponent(e.target.value)
 
- let tabs=role==='admin'?['Empresas','Nova empresa','Suporte','Assinaturas e planilha']:role==='empresa'?['Agenda','Retornos','Clientes','Configuração','Suporte','Vitrine e preços','Avisos']:['Visão geral','Histórico','Avisos','Portfólio']
+ let tabs=role==='admin'?['Empresas','Nova empresa','Suporte','Assinaturas e planilha']:role==='empresa'?['Agenda','Retornos','Clientes','Configuração','Suporte','Vitrine e preços','Avisos','Caixa']:['Visão geral','Histórico','Avisos','Portfólio']
  tabs.push('Conta')
  document.body.style.setProperty('--brand',c?.color||'#4455DE')
- let body=tab===tabs.length-1?profileForm:({admin:[admin,create,support,report],empresa:[company,crm,clients,settings,support,brand,tips],cliente:[customer,()=>jobs(state.jobs.filter(j=>j.status!=='marcado')),messages,portfolio]})[role][tab]
+ let body=tab===tabs.length-1?profileForm:({admin:[admin,create,support,report],empresa:[company,crm,clientRecords,settings,support,brand,tips,cashPanel],cliente:[customer,()=>jobs(state.jobs.filter(j=>j.status!=='marcado')),messages,portfolio]})[role][tab]
  if(role==="cliente")return clientPanel(tabs,body)
- let core=role==='admin'?[0,3,2]:[1,0,2]
+ let core=role==='admin'?[0,3,2]:[1,0,2,7]
  let more=tabs.map((v,i)=>core.includes(i)?'':btn(v,'tab',i,tab===i?'selected':'')).join('')
  main.innerHTML=`<div class=heading><div class=companyname>${c?signature():'Estúdio Amaral'}</div><div>${btn('Atualizar','refresh')}</div></div><nav class=desk>${core.map(i=>btn(i===3?'Relatórios':tabs[i],'tab',i,tab===i?'selected':'')).join('')}<details><summary>Mais</summary><aside>${more}<small>${esc(state.email)}</small></aside></details></nav><div id=body>${body()}</div>`
 
@@ -215,6 +216,7 @@ main.onclick=async e=>{
  const el=e.target.closest('[data-act]');if(!el)return
  let {act,id}=el.dataset;id=+id;el.disabled=true
  try{
+ if(act==='voidentry'&&!confirm('Estornar este lançamento da demonstração?'))return
  if(['export','monthly'].includes(act)){csv(act==='monthly');return}
  if(['today','all'].includes(act)){dayFilter=act==='today'?state.today:'';paint();return}
  
@@ -239,6 +241,7 @@ main.onsubmit=async e=>{
  e.submitter.disabled=true
  try{
  if(id)data.id=+id
+ if(op==='entry'){data.cents=Math.round(Number(data.amount)*100);data.client=Number(data.client)||null;data.booking=Number(data.booking)||null}
  if(op==='contract'){data.fee=Math.round(+data.fee*100);if(data.status!=='Ativa'&&!confirm('Alterar o status da empresa fictícia?'))return}
  if(op==='catalog')data={values:c.services.map((s,i)=>Math.round(+data['p'+i]*100))}
  if(op==='profile'){data.birthday=(data.birthday||'').split('/').reverse().join('-');data.tips=fd.has('tips');data.greeting=fd.has('greeting')}
@@ -254,12 +257,43 @@ main.onsubmit=async e=>{
  if(op==='create'){if(data.file.size>12500000)throw Error('Arquivo grande.');data.cfg=JSON.parse(await data.file.text());delete data.file}
  if(op==='finish'){data.days=+data.days;data.id=+id}
  if(op==='settings'){for(let k of ['open','end']){let [h,m]=data[k].split(':');data[k]=60*h+Number(m)}data.week=fd.getAll('week').map(Number);data.club=fd.has('club')}
- await api(op,data);if(!['settings','ticket','catalog','brand','tips','profile','contract','follow','return'].includes(op))tab=role==='empresa'&&op==='login'?1:0
+ await api(op,data);if(!['entry','settings','ticket','catalog','brand','tips','profile','contract','follow','return'].includes(op))tab=role==='empresa'&&op==='login'?1:0
  await load();if(!['login','register'].includes(op))toast('Alterações salvas.')
  }catch(e){toast(e.message)}finally{e.submitter.disabled=false}
 }
 if(role==='cliente')setInterval(async()=>{if(!state)return;try{let m=await api('messages');if(m.some(x=>!state.messages.some(y=>y.tag===x.tag)))toast('Novo aviso em sua conta. Abra Avisos para conferir.');state.messages=m;if($('counter'))$('counter').innerHTML=badge();if(tab===2&&!$('slots'))$('body').innerHTML=messages()}catch{}},60000)
 document.querySelectorAll('.switcher a').forEach(a=>{if(a.dataset.role===role)a.setAttribute('aria-current','page');if(slug&&a.dataset.role!=='briefing')a.search='?empresa='+encodeURIComponent(slug)})
+const reais=n=>money(n/100)
+function clientRecords(){
+ return `<article><h2>Clientes · ${state.clients.length}</h2><a href="/cliente/?empresa=${c.slug}" target="_blank">Ver área da cliente</a><label>Buscar por nome, telefone ou e-mail<input id="findClient" type="search"></label></article>
+ ${state.clients.map(x=>{
+ const history=state.jobs.filter(j=>j.client===x.id),done=history.filter(j=>j.done),next=history.filter(j=>j.status==='marcado'&&j.day>=state.today).sort((a,b)=>a.day.localeCompare(b.day)||a.start-b.start)[0]
+ const paid=state.ledger.filter(l=>!l.voided&&l.client===x.id&&l.kind==='entrada').reduce((n,l)=>n+l.cents,0)
+ return `<article class="record"><h2>${esc(x.name)}</h2><p>${esc(x.email)} · ${esc(x.whatsapp||x.phone||'Sem telefone')}</p><b>${done.length} visitas · ${reais(paid)} recebidos</b><p>Última visita · ${done.length?fmt(done[0].day):'Nenhuma'}<br>Próxima reserva · ${next?fmt(next.day)+' às '+time(next.start):'Sem horário'}</p>
+ <details><summary>Histórico · ${history.length}</summary>${history.map(j=>`<p>${fmt(j.day)} · ${esc(c.services[j.svc].title)} · ${esc(c.team[j.staff])} · ${j.status} · ${reais(j.cents)}${j.due?' · Retorno '+fmt(j.due):''}</p>`).join('')}</details></article>`
+ }).join('')}`
+}
+document.addEventListener('input',e=>{
+ if(e.target.id==='findClient')document.querySelectorAll('.record').forEach(a=>a.hidden=!a.textContent.toLowerCase().includes(e.target.value.trim().toLowerCase()))
+})
+let cashMonth=''
+function cashPanel(){
+ cashMonth ||= state.today.slice(0,7)
+ const lines=state.ledger.filter(x=>x.day.startsWith(cashMonth))
+ const total=k=>lines.reduce((n,x)=>n+(!x.voided&&x.kind===k?x.cents:0),0)
+ const income=total('entrada'),out=total('saída')
+ const paid=new Set(state.ledger.filter(x=>!x.voided).map(x=>x.booking))
+ const due=state.jobs.filter(j=>j.done&&j.cents>0&&!paid.has(j.id))
+ const payment=`<label>Data<input name=day type=date required value="${state.today}" max="${state.today}"></label><label>Forma<select name=method>${state.methods.map(m=>'<option>'+m+'</option>').join('')}</select></label>`
+ return `<div class=row><h2>Caixa</h2><label>Mês do extrato<input type=month id=cashMonth value="${cashMonth}"></label></div>
+ <div class="grid balances">${stat(reais(income),'Entradas')+stat(reais(out),'Saídas')+stat(reais(income-out),'Saldo do mês')}</div>
+ <article><details><summary>Novo lançamento manual</summary><p>Para atendimentos concluídos, use a lista de pendências abaixo.</p><form id=entry><label>Movimento<select name=kind><option>saída</option><option>entrada</option></select></label><label>Descrição<input name=label maxlength=100 required placeholder="Ex. Compra de materiais"></label><label>Valor em reais<input type=number name=amount step=0.01 min=0.01 max=999999.99 required></label>${payment}<label>Cliente opcional<select name=client><option value="">Sem vínculo</option>${state.clients.map(x=>'<option value="'+x.id+'">'+esc(x.name)+'</option>').join('')}</select></label>${send('Registrar')}</form></details></article>
+ <article><h2>Sem baixa · ${reais(due.reduce((n,j)=>n+j.cents,0))}</h2><p>Atendimentos concluídos de todos os meses. Confira o pagamento antes de registrar.</p>
+ ${due.map(j=>`<details><summary>${fmt(j.day)} · ${esc(j.name)} · ${reais(j.cents)}</summary><p>${esc(c.services[j.svc].title)} com ${esc(c.team[j.staff])}</p><form id="entry-${j.id}"><input type=hidden name=booking value="${j.id}">${payment}${send('Confirmar recebimento')}</form></details>`).join('')||'Tudo em dia.'}</article>
+ <article><h2>Extrato mensal</h2>${lines.map(x=>`<details><summary>${fmt(x.day)} · ${esc(x.label)} · ${x.voided?'Estornado':x.kind==='entrada'?'+':'−'} ${reais(x.cents)}</summary><p>${esc(x.method)} · ${esc(state.clients.find(y=>y.id===x.client)?.name||'Sem cliente')}</p>${x.voided?'':btn('Estornar','voidentry',x.id)}</details>`).join('')||'Sem lançamentos neste mês.'}</article>`
+}
+document.addEventListener('change',e=>{if(e.target.id==='cashMonth'&&e.target.value){cashMonth=e.target.value;paint()}})
+
 load().catch(e=>{main.innerHTML='<p>'+esc(e.message)+'</p><a href="/">Voltar à Reúna</a>'})
 
 if(role==='cliente')setInterval(async()=>{
@@ -277,4 +311,14 @@ if(role==='cliente'&&new URLSearchParams(location.search).has('vitrine')){
  document.querySelector('.switcher').hidden=true
  document.querySelector('.switcher').style.display='none'
  $('examples').style.display='none'
+}
+
+function morningPanel(){
+ const agenda=state.jobs.filter(j=>j.day===state.today&&j.status!=='cancelado')
+ const pending=state.jobs.filter(j=>j.done&&j.cents&&!state.ledger.some(x=>x.booking===j.id&&!x.voided))
+ const net=state.ledger.reduce((n,l)=>l.day===plus(state.today,-1)&&!l.voided?n+(l.kind==='entrada'?1:-1)*l.cents:n,0)
+ const late=new Set(state.jobs.filter(j=>j.due&&j.due<state.today).map(j=>j.client)).size
+ return `<section class=dawn><small>07h00 · Prévia da notificação</small><h2>Bom dia, ${esc(c.team[0])}!</h2><p>Hoje você tem ${agenda.length} ${agenda.length===1?'atendimento':'atendimentos'} · ${reais(agenda.reduce((n,j)=>n+j.cents,0))} em serviços.</p>
+ <details><summary>Ver resumo privado</summary><p>Saldo de ontem · ${reais(net)}<br>Clientes com retorno atrasado · ${late}<br>Atendimentos sem baixa · ${pending.length}</p>
+ ${btn('Abrir caixa','tab',7,'action')}<p>Exemplo com dados fictícios. Na conta da empresa, os avisos são opcionais. A previsão de atendimentos aparece após 14 dias com histórico.</p></details></section>`
 }

@@ -77,7 +77,32 @@ async function api(slug,role,op,b){
  if(a.cliente.greeting&&a.cliente.birthday===today.slice(5))messages.push({tag:'aniversario',day:today,body:'Feliz aniversário! Com carinho, '+c.name})
  const dow=new Date(today+'T12:00Z').getUTCDay()
  if(a.cliente.tips&&(c.frequency>=1&&dow===2||c.frequency===2&&dow===5))messages.push({tag:'dica',day:today,body:dow===2?c.tip:c.tip2})
- if(op==='state')return {read:op,today,now,cfg:c,profile:p,name:p.name,email:p.email,messages,jobs,tickets:a.tickets,demos:[c],clients:[a.cliente,...(model?[{name:'Alex'},{name:'Sam'}]:[])]}
+ if(!a.ledger){
+ const yesterday=day(today,-1)
+ if(model){
+ const svc=c.services[0],start=c.open
+ if(c.week.includes(dow)&&start+svc.minutes<=c.end&&!a.jobs.some(x=>x.day===today&&x.staff===0&&x.status!=="cancelado"&&x.start<start+svc.minutes&&x.end>start))a.jobs.push({id:a.jobs.length+1,client:4,name:'Lia',day:today,svc:0,staff:0,start,end:start+svc.minutes,status:'marcado',consent:true,cents:Math.round(svc.price*100)})
+ }
+ a.ledger=model?[
+ {id:3,day:today,kind:'saída',label:'Materiais',cents:3200,method:'Pix'},
+ {id:2,day:today,kind:'entrada',label:'Venda de produto',client:2,cents:6500,method:'Crédito'},
+ {id:1,day:yesterday,kind:'entrada',label:c.services[0].title,client:1,booking:1,cents:Math.round(c.services[0].price*100),method:'Pix'}]:[]
+ o.upgraded=true
+ }
+ for(const row of a.jobs)row.cents??=Math.round(c.services[row.svc].price*100)
+ if(op==='entry'&&!customer){
+ const booked=b.booking?a.jobs.find(x=>x.id===b.booking):null
+ if(b.booking)check(booked?.done&&!a.ledger.some(x=>!x.voided&&x.booking===b.booking),'Confira se o atendimento já foi pago.')
+ const line=booked?{...b,kind:'entrada',label:c.services[booked.svc].title,cents:booked.cents,client:booked.client}:b
+ check(line.cents>0&&line.day<=today&&line.label.trim())
+ a.ledger.unshift({...line,id:a.ledger.length+1})
+ return {ok:true}
+ }
+ if(op==='voidentry'&&!customer){const line=a.ledger.find(x=>x.id===b.id);check(line&&!line.voided);line.voided=Date.now();return {ok:true}}
+ if(op==='state'){
+ const clients=[{...a.cliente,id:1},...(model?[{id:2,name:'Alex',email:'alex@example.invalid'},{id:3,name:'Sam',email:'sam@example.invalid'},{id:4,name:'Lia',email:'lia@example.invalid'}]:[])]
+ return {read:op,today,now,cfg:c,profile:p,name:p.name,email:p.email,messages,jobs:customer?a.jobs.filter(x=>x.client===1):a.jobs,tickets:a.tickets,demos:[c],clients,ledger:customer?[]:a.ledger,methods:['Pix','Dinheiro','Débito','Crédito','Transferência','Outro']}
+ }
  if(op==='rates')return c.services.map(s=>s.price)
  if(op==='messages')return messages
  if(op==='slots'||op==='book'){

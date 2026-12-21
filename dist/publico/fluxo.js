@@ -1,5 +1,5 @@
 const el=id=>document.getElementById(id),params=new URLSearchParams(location.search)
-const names=['Solo','Equipe','Negócio'],setup=[249,449,799],fees=[99,179,329]
+const names=['Solo','Equipe','Negócio'],setup=[149,299,499],fees=['69,90','129,90','249,90']
 const api=ReunaDemo.sales
  api('status',{ref:params.get('ref')}).then(({name,slug,plan})=>{
  if(!slug) return location.replace('/briefing/?'+params)
