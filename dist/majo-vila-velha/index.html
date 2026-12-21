@@ -123,6 +123,10 @@ body.atelier.virela .demoNav,.virela .signature{background:#173638}
 .virela .label.tone0,.virela .tone0,.virela .label.tone2,.virela .tone2{background:#d5f2ee;color:#17514b}
 .virela .label.tone1,.virela .tone1{background:#eee6dc;color:#554631}
 @media(max-width:520px){.virela .companyname .signature{width:155px;height:60px}.virela .tools .home .signature{width:130px;height:48px}}
+
+.virela .majo-brand-header{display:flex;justify-content:center;align-items:center;background:#173638;border-radius:16px;margin:16px 0 8px;padding:12px 16px}
+.virela .majo-brand-header .signature{display:block;width:min(300px,75%);height:104px;max-width:100%;padding:0;background:transparent;object-fit:contain;border-radius:0}
+@media(max-width:520px){.virela .majo-brand-header{padding:10px 12px;margin-top:10px}.virela .majo-brand-header .signature{width:220px;height:76px}}
 </style></head><body>
 <div class=demoNav><span>Reúna · Simulação</span><button id=other>Trocar área</button></div>
 <details id=pilot><summary>Dados fictícios · <span id=simDay></span> ▾</summary><div>
@@ -340,12 +344,13 @@ const glyphs=[
 ]
 function glyph(i){return '<svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+glyphs[i]+'</svg>'}
 function badge(){return state.messages.length?'<b class=count>'+state.messages.length+'</b>':''}
+function brandHeader(){return '<div class="majo-brand-header">'+signature()+'</div>'}
 function clientPanel(tabs,body){
  document.body.classList.add('personal')
  let tool=i=>`<button type=button data-act=tab data-id="${i}" title="${tabs[i]}" aria-label="${tabs[i]}" aria-pressed="${tab===i}" class=tool>${glyph(i)}${i===2?'<span id=counter>'+badge()+'</span>':''}</button>`
  let nav=`<nav class=tools><button class=home data-act=tab data-id=0 aria-label="Voltar ao início">${signature()}</button>${[2,1,4].map(tool).join('')}</nav>`
  let top=tab?`<div class=row>${btn('Início','tab',0,'light')}<small>${esc(c.name)}</small></div><h1 class=title>${tabs[tab]}</h1>`:`<div class=heading><span>Olá, ${esc(state.name)}.</span>${(c.photos?.length?btn(glyph(3)+' Portfólio','tab',3,'folio'):'')}</div>`
- main.innerHTML=nav+(tab?'':banner())+top+'<div id=body>'+body()+'</div><div class=row><small>'+esc(state.email)+'</small><div>'+btn('Atualizar','refresh')+'</div></div>'
+ main.innerHTML=brandHeader()+nav+(tab?'':banner())+top+'<div id=body>'+body()+'</div><div class=row><small>'+esc(state.email)+'</small><div>'+btn('Atualizar','refresh')+'</div></div>'
 }
 function portfolio(){
  let photos=c.photos||[]
@@ -434,7 +439,7 @@ function paint(){
  if(role==="cliente"){clientPanel(tabs,body);renderAlerts();return}
  let core=role==='admin'?[0,3,2]:[1,0,2,7]
  let more=tabs.map((v,i)=>core.includes(i)?'':btn(v,'tab',i,tab===i?'selected':'')).join('')
- main.innerHTML=`<div class=heading><div class=companyname>${c?signature():'Estúdio Amaral'}</div><div>${btn('Atualizar','refresh')}</div></div><nav class=desk>${core.map(i=>btn(i===3?'Relatórios':tabs[i],'tab',i,tab===i?'selected':'')).join('')}<details><summary>Mais</summary><aside>${more}<small>${esc(state.email)}</small></aside></details></nav><div id=body>${body()}</div>`
+ main.innerHTML=`${brandHeader()}<div class=heading><div class=companyname>Minha empresa</div><div>${btn('Atualizar','refresh')}</div></div><nav class=desk>${core.map(i=>btn(i===3?'Relatórios':tabs[i],'tab',i,tab===i?'selected':'')).join('')}<details><summary>Mais</summary><aside>${more}<small>${esc(state.email)}</small></aside></details></nav><div id=body>${body()}</div>`
  renderAlerts()
 
 }
