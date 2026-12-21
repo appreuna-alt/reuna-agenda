@@ -76,11 +76,13 @@ $('brief').onsubmit=async e=>{e.preventDefault();$('done').textContent=$('err').
  if(pass.length<12||pass.length>128)throw Error('Crie uma senha de 12 a 128 caracteres.')
  if(pass!==$('repetir').value)throw Error('As senhas precisam ser iguais.')
  if(!$('aceite').checked)throw Error('Confirme a autorização para enviar o briefing.')
+ if(new Blob([JSON.stringify(c)]).size>10500000)throw Error('As imagens excedem o tamanho permitido. Remova ou reduza algumas fotos e tente novamente.')
  const r=await fetch('/api/empresa/pedido',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cfg:c,email:$('email').value.trim(),owner:$('owner').value.trim(),pass,consent:true})})
  const b=await r.json()
  if(!r.ok)throw Error(b.error)
- main.innerHTML='<header><a href="/"><img width="110" alt="Reúna" src="/publico/Reuna.svg"></a></header><h1>Briefing recebido</h1><p>Protocolo '+esc(b.ref.slice(0,10))+' · Plano '+['Solo','Equipe','Negócio'][b.plan]+'</p><p>Implantação de R$ '+b.setup+' e mensalidade de R$ '+b.monthly+' a partir da ativação.</p><p>Você já pode entrar com seu e-mail e a senha criada. A agenda será liberada após a conferência do pedido.</p>'+(b.checkout?'<p><a class="go" href="'+esc(b.checkout)+'">Pagar implantação na Kiwify</a></p>':'<p>Nenhum valor foi cobrado. Aguarde o contato da Reúna para os próximos passos.</p>')+'<p><a href="/empresa">Acompanhar meu pedido</a></p>'
- scrollTo(0,0)
+ if(!b.checkout)throw Error('O briefing foi recebido, mas o checkout está indisponível. Fale com a Reúna antes de enviar novamente.')
+ $('done').textContent='Briefing recebido. Abrindo o pagamento seguro na Kiwify…'
+ location.assign(b.checkout)
  }catch(e){$('err').textContent=e.message}}
 const query=new URLSearchParams(location.search)
 let reg=false,starting=true
@@ -195,7 +197,7 @@ function show(focus=true){
  })
  fields.insertAdjacentHTML('beforeend','<h2>Acesso da empresa</h2><p>Responsável e e-mail de acesso</p>')
  fields.append($('owner'),$('email'))
- fields.insertAdjacentHTML('beforeend','<label>Senha (mínimo de 12 caracteres)<input autocomplete=new-password type=password id=senha minlength=12 maxlength=128 required></label><label>Repita a senha<input autocomplete=new-password type=password id=repetir required></label><p><label><input type=checkbox id=aceite> Autorizo o envio do briefing para a Reúna preparar a agenda e entrar em contato sobre o pedido. Tenho permissão para usar as imagens e li o <a target=_blank href="/privacidade">aviso de privacidade</a>.</label></p>')
+ fields.insertAdjacentHTML('beforeend','<label>Senha (mínimo de 12 caracteres)<input autocomplete=new-password type=password id=senha minlength=12 maxlength=128 required></label><label>Repita a senha<input autocomplete=new-password type=password id=repetir required></label><p><label><input type=checkbox id=aceite> Autorizo a Reúna a receber e armazenar este briefing para avaliar o pedido, personalizar a agenda e entrar em contato. Tenho permissão para usar as imagens e li o <a target=_blank href="/privacidade">aviso de privacidade</a>.</label></p>')
  }else if(k==='services'){
  if(!rows().length)add()
  idx=Math.min(rows().length-1,idx)
