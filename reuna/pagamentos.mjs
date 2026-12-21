@@ -1,0 +1,49 @@
+import {createHmac,timingSafeEqual} from 'node:crypto'
+const product='6d9e1fb0-fd01-11f1-848b-51a5152e16dd'
+export function payments({db,one,run,tx,latest,subscribe,price,monthly,token,mail}){
+ db.exec(`CREATE TABLE IF NOT EXISTS setup_paid(
+ order_id TEXT PRIMARY KEY, company INTEGER REFERENCES pedidos(company), result TEXT NOT NULL, at INTEGER NOT NULL);
+ CREATE UNIQUE INDEX IF NOT EXISTS one_activation ON setup_paid(company) WHERE result='ativada';`)
+ let received=null
+ const configured=typeof token==='string'&&token.trim().length>=16
+ function accept(e){
+  const id=e?.order_id
+  if(e?.webhook_event_type!=='order_approved'||e.order_status!=='paid'||e.Product?.product_id!==product||e.Subscription||e.subscription_id)return
+  if(typeof id!=='string'||!id.trim()||id.length>120)return
+  tx(()=>{
+   if(one('SELECT 1 FROM setup_paid WHERE order_id=?',id))return
+   const ref=e.TrackingParameters?.sck
+   const p=typeof ref==='string'&&ref.length===32?one('SELECT company,contact,plan FROM pedidos WHERE ref=?',ref):null
+   const amount=e.Commissions?.charge_amount
+   let result='Sem referência'
+   if(p){
+    const current=latest(p.company)
+    if(e.Customer?.email?.trim?.().toLowerCase()!==p.contact)result='E-mail divergente'
+    else if(!Number.isSafeInteger(amount)||amount!==price[p.plan]*100||e.Commissions?.currency&&e.Commissions.currency!=='BRL')result='Verificar valor'
+    else if(current?.status!=='Pausada'||current.reason!=='Em análise'||one('SELECT active FROM companies WHERE id=?',p.company).active)result='Conferir pagamento adicional'
+    else {
+     run('UPDATE companies SET active=1 WHERE id=?',p.company)
+     subscribe(p.company,'Ativa',Math.round(monthly[p.plan]*100),'Implantação aprovada na Kiwify')
+     mail.welcome(p.company)
+     result='ativada'
+    }
+   }
+   run('INSERT INTO setup_paid VALUES(?,?,?,?)',id,p?.company??null,result,Date.now())
+  })
+  setImmediate(mail.drain)
+ }
+ async function handle(req,res){
+  if(!configured)return res.writeHead(503).end()
+  const value=new URL(req.url,'https://localhost').searchParams.get('signature')
+  if(!/^[0-9a-f]{40}$/.test(value||''))return res.writeHead(401).end()
+  let size=0,parts=[]
+  for await(const part of req){size+=part.length;if(size>256000)return res.writeHead(413).end();parts.push(part)}
+  const raw=Buffer.concat(parts)
+  if(!timingSafeEqual(createHmac('sha1',token).update(raw).digest(),Buffer.from(value,'hex')))return res.writeHead(401).end()
+  let event
+  try{event=JSON.parse(raw.toString())}catch{return res.writeHead(400).end()}
+  try{accept(event);received=new Date().toISOString()}catch{return res.writeHead(503).end()}
+  res.writeHead(200).end()
+ }
+ return {configured,handle,last:()=>received}
+}

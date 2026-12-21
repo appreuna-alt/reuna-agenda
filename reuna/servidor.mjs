@@ -1,3 +1,4 @@
+import {payments} from './pagamentos.mjs'
 import {gestao} from './gestao.mjs'
 import {queue,gmail} from './correio.mjs'
 import nodemailer from 'nodemailer'
@@ -127,11 +128,13 @@ CREATE UNIQUE INDEX IF NOT EXISTS company_email ON users(email) WHERE role='empr
 const sendMail=gmail(process.env,options=>nodemailer.createTransport(options))
 const outbox=queue(db,sendMail)
 if(sendMail){
+ setImmediate(outbox.validate)
  setInterval(outbox.drain,30000).unref()
  setImmediate(outbox.drain)
 }else console.warn('Reúna: e-mail aguardando configuração. Briefings serão enfileirados.')
 const price=[149,299,499],monthly=[69.9,129.9,249.9]
 
+const paid=payments({db,one,run,tx,latest,subscribe,price,monthly,token:process.env.KIWIFY_WEBHOOK_TOKEN,mail:outbox})
 const kiwifyLinks=[
  ['https://pay.kiwify.com.br/ARzNoAX','https://pay.kiwify.com.br/AdBIQSq'],
  ['https://pay.kiwify.com.br/Uvilj9J','https://pay.kiwify.com.br/QufsN7m'],
@@ -251,6 +254,14 @@ async function api(req,res,role,op,b){
  if(!customer)r.tickets=all('SELECT t.*,c.slug FROM tickets t JOIN companies c ON c.id=t.company '+(manager?'WHERE company=? ':'')+'ORDER BY t.id DESC',...(manager?[cid]:[]))
  if(role==='admin'){
  r.orders=all("SELECT p.company,p.owner,p.contact,p.created,p.plan,p.ref,c.slug,json_extract(c.cfg,'$.name') name,c.active FROM pedidos p JOIN companies c ON c.id=p.company ORDER BY p.created DESC")
+ r.integrations={email:outbox.status(),signed:paid.configured,received:paid.last(),unlinked:all("SELECT order_id FROM setup_paid WHERE company IS NULL ORDER BY at DESC LIMIT 10").map(x=>x.order_id)}
+ for(const p of r.orders){
+  p.payment=one('SELECT result FROM setup_paid WHERE company=? ORDER BY at DESC LIMIT 1',p.company)?.result
+  for(const kind of ['briefing','welcome']){
+   const m=one('SELECT attempts,accepted FROM '+kind+'_mail WHERE company=?',p.company)
+   p[kind]=!m?'—':m.accepted?'Aceito pelo Gmail':m.attempts?'Aguardando nova tentativa':'Na fila'
+  }
+ }
  r.offers=all('SELECT * FROM offers')
  r.events=all("SELECT * FROM contracts ORDER BY id");r.companies=all(`SELECT c.id,c.slug,c.active,c.cfg,u.email,(SELECT COUNT(*) FROM users WHERE company=c.id AND role='cliente') clients,(SELECT COUNT(*) FROM bookings WHERE company=c.id AND status='marcado') bookings FROM companies c JOIN users u ON c.id=u.company AND u.role='empresa' ORDER BY c.id DESC`).map(x=>({...x,contract:latest(x.id),profile:profile(one("SELECT id FROM users WHERE company=? AND role='empresa'",x.id).id),cfg:{...JSON.parse(x.cfg),photos:[],logo:''}}))
  }else{
@@ -369,6 +380,7 @@ const server=http.createServer(async(req,res)=>{
  res.setHeader('X-Frame-Options','DENY')
  check(req.headers.host===base)
  let path=new URL(req.url,origin).pathname
+ if(path==='/kiwify'&&req.method==='POST')return await paid.handle(req,res)
  if(req.method==='GET'){
  if(path==='/avisos.js'||path==='/gestao.js'){res.setHeader('Content-Type','text/javascript');return res.end(fs.readFileSync(root+path.slice(1)))}
  if(path==='/empresa.webmanifest'){res.setHeader('Content-Type','application/manifest+json');return res.end(JSON.stringify({name:'Reúna Empresa',short_name:'Reúna',start_url:'/empresa',scope:'/',display:'standalone',theme_color:'#4455de',icons:[{src:'/publico/Favicon.svg',sizes:'any',type:'image/svg+xml'}]}))}

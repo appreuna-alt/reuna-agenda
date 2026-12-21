@@ -1,3 +1,4 @@
+import {createHmac,randomUUID} from 'node:crypto'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
@@ -26,6 +27,8 @@ test('Não perde pedidos se o Gmail falhar e retoma sem repetir os aceitos',asyn
  db.close()
 })
 test('Formulário salva três planos, redireciona sem aguardar o SMTP e não envia senha',async t=>{
+ const token=randomUUID(),orders=[]
+ process.env.KIWIFY_WEBHOOK_TOKEN=token
  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'reuna-'))
  const old=nodemailer.createTransport,listen=http.Server.prototype.listen
  let server,release
@@ -47,6 +50,7 @@ test('Formulário salva três planos, redireciona sem aguardar o SMTP e não env
   const cfg={...examples[i],team:Array.from({length:[1,2,5][i]},(_,n)=>'Demo '+n)}
   const body={cfg,owner:'Exemplo',email:'teste'+i+'@example.invalid',pass:'somente-teste-123',consent:true}
   const result=await submit(body)
+  orders.push({result,body})
   assert.equal(result.status,200,result.error)
   assert.equal(result.checkout,'https://pay.kiwify.com.br/'+id+'?sck='+result.ref)
   if(!i){assert.equal((await submit(body)).status,409);release()}
@@ -59,4 +63,30 @@ test('Formulário salva três planos, redireciona sem aguardar o SMTP e não env
    assert.ok(JSON.parse(m.attachments[0].content).agenda.services.length)
  }
  assert.equal(gmail({},()=>{}),null)
+ const notify=(event,key=token)=>new Promise((resolve,reject)=>{
+  const raw=JSON.stringify(event,null,2)
+  const sig=createHmac('sha1',key).update(raw).digest('hex')
+  const req=http.request({hostname:'127.0.0.1',port:server.address().port,path:'/kiwify?signature='+sig,method:'POST',headers:{host:'127.0.0.1:0','content-type':'application/json'}},r=>{r.resume();r.on('end',()=>resolve(r.statusCode))})
+  req.on('error',reject);req.end(raw)
+ })
+ const read=new DatabaseSync(path.join(tmp,'reuna.sqlite'),{readOnly:true})
+ t.after(()=>read.close())
+ const count=()=>read.prepare('SELECT count(*) n FROM companies WHERE active=1').get().n
+ for(const [i,{body,result}] of orders.entries()){
+  const approved={webhook_event_type:'order_approved',order_status:'paid',order_id:randomUUID(),TrackingParameters:{sck:result.ref},Customer:{email:body.email},Product:{product_id:'6d9e1fb0-fd01-11f1-848b-51a5152e16dd'},Commissions:{charge_amount:[14900,29900,49900][i],currency:'BRL'}}
+  assert.equal(await notify(approved,randomUUID()),401)
+  for(const override of [{order_status:'waiting_payment'},{webhook_event_type:'order_rejected'},{Customer:{email:'outra@example.invalid'}},{Product:{}},{TrackingParameters:{}},{Commissions:{charge_amount:1}},{Subscription:{}}]){
+   assert.equal(await notify({...approved,...override,order_id:randomUUID()}),200)
+   assert.equal(count(),i)
+  }
+  const responses=await Promise.all([notify(approved),notify(approved)])
+  assert.deepEqual(responses,[200,200])
+  assert.equal(count(),i+1)
+  assert.equal(read.prepare("SELECT count(*) n FROM contracts WHERE status='Ativa'").get().n,i+1)
+  const welcome=messages.filter(m=>m.to===body.email)
+  assert.equal(welcome.length,1)
+  assert.ok(welcome[0].text.includes('/cliente?empresa='+body.cfg.slug))
+  assert.ok(!JSON.stringify(welcome).includes(body.pass))
+ }
+ assert.equal(read.prepare('SELECT count(*) n FROM welcome_mail WHERE accepted IS NOT NULL').get().n,3)
 })

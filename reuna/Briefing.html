@@ -195,7 +195,7 @@ function show(focus=true){
  $('prev').disabled=pos===0&&!editingReview
  $('next').textContent=k==='review'?(reg?'Enviar briefing e ir ao pagamento':'Baixar briefing'):editingReview&&k!=='services'?'Voltar à revisão':'Continuar'
  if(k==='review'){
- if(reg){const sampleLead={},size=$('team').value.split(',').length,n=rows().length;let plan=Math.max(chosenPlan,size>4||n>20?2:size>1||n>10?1:0);hint+=' Plano '+['Solo','Equipe','Negócio'][plan]+' · R$ '+[149,299,499][plan]+' de implantação e R$ '+['69,90','129,90','249,90'][plan]+'/mês após a ativação. Sem frete. Ao enviar, sua conta será criada e você seguirá para a Kiwify. A cobrança só ocorre ao confirmar o pagamento.'}
+ if(reg){const sampleLead={},size=$('team').value.split(',').length,n=rows().length;let plan=Math.max(chosenPlan,size>4||n>20?2:size>1||n>10?1:0);hint+=' Plano '+['Solo','Equipe','Negócio'][plan]+' · R$ '+[149,299,499][plan]+' de implantação e R$ '+['69,90','129,90','249,90'][plan]+'/mês após a ativação. Sem frete. Ao enviar, sua conta será criada e você seguirá para a Kiwify. Use o mesmo e-mail no pagamento para identificar seu pedido. A mensalidade é contratada separadamente após a ativação.'}
 
  steps.slice(0,-1).forEach(([key],i)=>{
  let t=controls[key],value=key==='services'?rows().map(r=>{let [a,b,m,d,p]=r.querySelectorAll('input');return a.value+' · R$ '+b.value+' · '+m.value+' min · '+d.value+' dias · '+p.files.length+' fotos'}).join(' / '):key==='week'?[...t.querySelectorAll(':checked')].map(v=>v.parentNode.innerText.trim()).join(', '):key==='club'?t.checked?'Sim':'Não':['logo','cover'].includes(key)?t.files[0]?.name:t.value
