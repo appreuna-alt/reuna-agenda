@@ -21,7 +21,7 @@
 <article><em>04 • Experiência</em><label><input type=checkbox id=club> Quero avaliar um cartão de fidelidade</label>
 <label>Política de cancelamento e remarcação<textarea id=policy required maxlength=500 placeholder="Qual é o prazo?"></textarea></label>
 <label>Identidade visual, diferenciais, público, horários especiais, serviços por profissional, dúvidas frequentes e necessidade de WhatsApp<textarea rows=5 id=notes maxlength=1200></textarea></label><small>Textos e exceções serão revisados antes da ativação. Sem logotipo, usaremos o nome da empresa.</small></article>
-<article><em>05 • Como encontrar a empresa</em><label>Endereço público<input id=address maxlength=300></label><label>Link do Google Maps<input type=url id=maps placeholder="https://maps.app.goo.gl/…"></label><label>WhatsApp comercial<input id=whatsapp type=tel></label><label>Telefone comercial<input id=phone type=tel></label><label>Logotipo<input type=file id=logo accept="image/jpeg,image/png,image/webp"></label><small>Adicione as fotos no serviço correspondente acima. Até oito imagens autorizadas em JPG, PNG ou WebP. A cópia otimizada e o logotipo vão dentro do arquivo JSON. Nenhum arquivo é enviado automaticamente.</small></article><select id=identity required><option value="">Escolha uma opção</option><option>Tenho manual da marca</option><option>Tenho apenas o logotipo</option><option>Tenho algumas referências</option><option>Quero que vocês criem a identidade</option></select><textarea id=references maxlength=700 placeholder="Ex. Tons quentes, visual delicado, estilo minimalista"></textarea><input type=file id=cover accept="image/jpeg,image/png,image/webp"><p id=err role=alert></p><button class=go>Baixar briefing</button><p id=done></p></form></main><script src="/publico/kiwify.js"></script><script>
+<article><em>05 • Como encontrar a empresa</em><label>Endereço público<input id=address maxlength=300></label><label>Link do Google Maps<input type=url id=maps placeholder="https://maps.app.goo.gl/…"></label><label>WhatsApp comercial<input id=whatsapp type=tel></label><label>Telefone comercial<input id=phone type=tel></label><label>Logotipo<input type=file id=logo accept="image/jpeg,image/png,image/webp"></label><small>Adicione as fotos no serviço correspondente acima. Até oito imagens autorizadas em JPG, PNG ou WebP. A cópia otimizada e o logotipo vão dentro do arquivo JSON. Os arquivos serão enviados ao concluir o briefing.</small></article><select id=identity required><option value="">Escolha uma opção</option><option>Tenho manual da marca</option><option>Tenho apenas o logotipo</option><option>Tenho algumas referências</option><option>Quero que vocês criem a identidade</option></select><textarea id=references maxlength=700 placeholder="Ex. Tons quentes, visual delicado, estilo minimalista"></textarea><input type=file id=cover accept="image/jpeg,image/png,image/webp"><p id=err role=alert></p><button class=go>Baixar briefing</button><p id=done></p></form></main><script src="/publico/kiwify.js"></script><script>
 const $=id=>document.getElementById(id),esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;')
 const examples=[
 ['Lume Atelier','Unhas','#77263c','Nina','Banho de gel',110,90,21],
@@ -68,6 +68,7 @@ async function picture(file,logo=false){
  return src
 }
 
+let submissionRef=''
 $('brief').onsubmit=async e=>{e.preventDefault();$('done').textContent=$('err').textContent='';try{
  let c=read();for(let k of ['maps','address','whatsapp','phone'])c[k]=$(k).value.trim()
  c.logo=await picture($('logo').files[0],true);c.identity=$('identity').value;c.references=$('references').value;c.palette=[...new Set([c.color,...suggested])];c.notes=[c.identity,c.references,c.notes].filter(Boolean).join(' • ').slice(0,1200)
@@ -75,16 +76,53 @@ $('brief').onsubmit=async e=>{e.preventDefault();$('done').textContent=$('err').
  for(let [i,input] of [...document.querySelectorAll('#services input[type=file]')].entries())for(let file of input.files){if(c.photos.length>=8)throw Error('Máximo de oito imagens.');c.photos.push({svc:i,caption:c.services[i].title,src:await picture(file)})}
  if(!$('aceite').checked)throw Error('Confirme a autorização para preparar o briefing.')
  const plan=planFor(c.team.length,c.services.length),names=['Solo','Equipe','Negócio'],prices=[249,449,799],fees=[99,179,329]
- const ref=crypto.randomUUID().slice(0,8).toUpperCase(),owner=$('owner').value.trim(),email=$('email').value.trim()
- const payload={protocolo:ref,plano:names[plan],responsavel:owner,email,briefing:c}
- const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob)
- main.innerHTML='<header><a href="/"><img width="110" alt="Reúna" src="/publico/Reuna.svg"></a><em>Contratação</em></header><h1>Envie seu briefing para continuar</h1><p>Protocolo '+esc(ref)+' · Plano '+names[plan]+'</p><p>Para a Reúna receber os dados e as imagens, baixe o arquivo e envie-o por e-mail. Mantenha esta página aberta até concluir.</p><p><button id=download type=button>1. Baixar briefing</button></p><p><a class=go id=emailLink>2. Abrir e-mail para a Reúna</a></p><small id=notice role=status>No e-mail, anexe o arquivo baixado e envie. Use no checkout o mesmo e-mail informado no briefing. Confirme o prazo de ativação com a Reúna antes de pagar.</small><p><label><input type=checkbox id=sent> Já enviei o e-mail com o briefing anexado e quero ir ao pagamento</label></p><div id=payment hidden><h2>3. Implantação · R$ '+prices[plan]+'</h2><p>Após enviar o briefing, pague a implantação na Kiwify. A mensalidade de R$ '+fees[plan]+' começa após a ativação, com contratação separada.</p><a class=go id=pay>Pagar implantação na Kiwify</a><p><small>A Reúna confere o pagamento e entra em contato para ativar a agenda.</small></p></div><p><a href="/">Voltar ao site</a></p>'
- const a=document.createElement('a')
- $('download').onclick=()=>{a.href=url;a.download='Reuna-'+ref+'.json';a.click();$('notice').textContent='Arquivo preparado. Anexe o download ao e-mail antes de enviar.'}
- $('emailLink').href='mailto:appreuna@gmail.com?subject='+encodeURIComponent('Briefing Reúna · '+ref)+'&body='+encodeURIComponent('Olá, segue em anexo o briefing da empresa '+c.name+'. Protocolo '+ref+'. Plano '+names[plan]+'.')
- $('sent').onchange=()=>{if($('sent').checked)location.assign($('pay').href)}
- const pay=new URL(KiwifyReuna.link(plan,'implantacao'));pay.searchParams.set('sck',ref);$('pay').href=pay.href
- scrollTo(0,0)
+ const ref=submissionRef||(submissionRef=crypto.randomUUID().slice(0,8).toUpperCase()),owner=$('owner').value.trim(),email=$('email').value.trim()
+ const days=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb']
+ const summary=[
+  'Empresa: '+c.name,'Segmento: '+c.sector,'Link desejado: '+c.slug,
+  'Responsável: '+owner,'E-mail: '+email,'Plano: '+names[plan],
+  'Equipe: '+c.team.join(', '),'Dias: '+c.week.map(i=>days[i]).join(', '),
+  'Expediente: '+time(c.open)+' às '+time(c.end),
+  'Serviços: '+c.services.map(x=>x.title+' · R$ '+x.price+' · '+x.minutes+' min · retorno '+x.repeat+' dias').join(' | '),
+  'Fidelidade: '+(c.club?'Sim':'Não'),'Política: '+c.policy,
+  'Endereço: '+c.address,'Maps: '+c.maps,'WhatsApp: '+c.whatsapp,'Telefone: '+c.phone,
+  'Identidade: '+c.identity,'Paleta: '+c.palette.join(', '),'Observações: '+c.notes,
+  'Fotos: '+c.photos.length,'Logotipo: '+(c.logo?'Anexado':'Não enviado')
+ ].join('\n')
+ const data=new FormData()
+ for(const [k,v] of Object.entries({
+  _subject:'Briefing Reúna · '+c.name+' · '+ref,
+  _url:'https://reuna-agenda.onrender.com/contratar/',
+  _template:'table',empresa:c.name,responsavel:owner,email,plano:names[plan],protocolo:ref,briefing:summary
+ }))data.append(k,v)
+ function attach(key,src){
+  const [header,b64]=src.split(','),type=header.match(/data:([^;]+)/)[1]
+  const bytes=Uint8Array.from(atob(b64),ch=>ch.charCodeAt(0))
+  data.append(key,new Blob([bytes],{type}),key+(type==='image/png'?'.png':'.jpg'))
+ }
+ if(c.logo)attach('logo',c.logo)
+ c.photos.forEach((p,i)=>attach('foto_'+String(i+1).padStart(2,'0'),p.src))
+ let size=0;for(const value of data.values())size+=typeof value==='string'?new Blob([value]).size:value.size
+ if(size>9000000)throw Error('As imagens excedem o limite de envio. Volte e remova algumas fotos.')
+ $('next').textContent='Enviando briefing…';$('prev').disabled=true
+ $('done').textContent='Aguarde o envio antes de abrir o pagamento.'
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),90000)
+ try{
+  const response=await fetch('https://formsubmit.co/ajax/appreuna@gmail.com',{method:'POST',headers:{Accept:'application/json'},body:data,signal:controller.signal})
+  const result=await response.json()
+  if(!response.ok||String(result.success).toLowerCase()!=='true'){
+   if(String(result.message).toLowerCase().includes('activation'))throw Error('O recebimento de briefings está sendo ativado. Tente novamente mais tarde.')
+   throw Error('Não foi possível confirmar o envio. Tente novamente ou fale com a Reúna.')
+  }
+  const pay=new URL(KiwifyReuna.link(plan,'implantacao'));pay.searchParams.set('sck',ref)
+  $('done').textContent='Briefing recebido pelo serviço de envio. Abrindo a Kiwify…'
+  location.assign(pay.href)
+ }catch(err){
+  $('done').textContent=''
+  if(err.message?.startsWith('O recebimento')||err.message?.startsWith('Não foi possível'))throw err
+  throw Error('Não foi possível confirmar o envio. Confira sua conexão e tente novamente. Protocolo '+ref+'.')
+ }finally{clearTimeout(timer);$('prev').disabled=false;$('next').textContent='Enviar e ir ao pagamento'}
+
  }catch(e){$('err').textContent=e.message}
 }
 const query=new URLSearchParams(location.search)
@@ -102,7 +140,7 @@ if(starting){
 const main=document.querySelector('main')
 main.innerHTML=`<header><a href="/"><img src="/publico/Reuna.svg" width=104 alt="Reúna"></a><em>Briefing</em></header>
 <div class=bar role=presentation><div id=progress></div></div>
-<div id=stage></div><footer><small>Ao finalizar, baixe o briefing e envie-o por e-mail à Reúna. Não inclua informações de saúde ou cadastros de clientes. <a href="/privacidade/" target="_blank">Privacidade</a></small></footer>`
+<div id=stage></div><footer><small>Ao finalizar, o briefing será enviado à Reúna pelo FormSubmit e você seguirá para o pagamento na Kiwify. Não inclua informações de saúde ou cadastros de clientes. <a href="/privacidade/" target="_blank">Privacidade</a></small></footer>`
 form.noValidate=true;form.method='post'
 form.innerHTML=`<div class=row><em id=group></em><small id=count></small></div><div id=slide><h1 id=q tabindex=-1></h1><p id=hint></p><div id=fields></div></div><div id=responses></div><div class=row id=actions><button type=button id=prev>Voltar</button><button class=go id=next>Continuar</button></div><div hidden id=park></div>`
 $('stage').append(form)
@@ -136,7 +174,7 @@ async function colorsFrom(file){
 function swatches(cols){return '<div class="swatches">'+cols.map(v=>'<button type=button style="border-top:28px solid '+v+'" onclick="$(\'color\').value=\''+v+'\';show(false)">'+v.toUpperCase()+'</button>').join('')+'</div>'}
 
 const steps=[
-['name','Como se chama o seu negócio?','Use o nome que seus clientes conhecem. A implantação começa em R$ 249 e a mensalidade em R$ 99. Ao finalizar, você poderá baixar o briefing e enviá-lo por e-mail.'],
+['name','Como se chama o seu negócio?','Use o nome que seus clientes conhecem. A implantação começa em R$ 249 e a mensalidade em R$ 99. Ao finalizar, você enviará o briefing e seguirá ao pagamento da implantação.'],
 ['sector','Em que área você trabalha?','Escolha uma sugestão ou escreva o seu segmento.'],
 ['slug','Qual será o seu link?','Use letras minúsculas, números e hífens. Este é o final do seu link de cadastro.'],
 ['identity','O que você já tem da sua marca?','Não precisa ter uma paleta pronta. Podemos partir do que você tem hoje.'],
@@ -195,9 +233,9 @@ function show(focus=true){
  $('count').textContent=number+' de '+total
  $('progress').style.width=number/total*100+'%'
  $('prev').disabled=pos===0&&!editingReview
- $('next').textContent=k==='review'?'Preparar pedido':editingReview&&k!=='services'?'Voltar à revisão':'Continuar'
+ $('next').textContent=k==='review'?'Enviar e ir ao pagamento':editingReview&&k!=='services'?'Voltar à revisão':'Continuar'
  if(k==='review'){
- if(reg){const size=$('team').value.split(',').length,n=rows().length;let plan=planFor(size,n);hint+=' Plano '+['Solo','Equipe','Negócio'][plan]+' · R$ '+[249,449,799][plan]+' de implantação e R$ '+[99,179,329][plan]+'/mês após a ativação. Revise as respostas antes de preparar o arquivo. O envio por e-mail e o pagamento são etapas separadas.'}
+ if(reg){const size=$('team').value.split(',').length,n=rows().length;let plan=planFor(size,n);hint+=' Plano '+['Solo','Equipe','Negócio'][plan]+' · R$ '+[249,449,799][plan]+' de implantação e R$ '+[99,179,329][plan]+'/mês após a ativação. Revise as respostas. Ao enviar, você seguirá direto ao pagamento da implantação na Kiwify.'}
 
  steps.slice(0,-1).forEach(([key],i)=>{
  let t=controls[key],value=key==='services'?rows().map(r=>{let [a,b,m,d,p]=r.querySelectorAll('input');return a.value+' · R$ '+b.value+' · '+m.value+' min · '+d.value+' dias · '+p.files.length+' fotos'}).join(' / '):key==='week'?[...t.querySelectorAll(':checked')].map(v=>v.parentNode.innerText.trim()).join(', '):key==='club'?t.checked?'Sim':'Não':['logo','cover'].includes(key)?t.files[0]?.name:t.value
@@ -205,7 +243,7 @@ function show(focus=true){
  })
  fields.insertAdjacentHTML('beforeend','<h2>Contato da empresa</h2><p>Responsável e e-mail de contato</p>')
  fields.append($('owner'),$('email'))
- fields.insertAdjacentHTML('beforeend','<p><label><input type=checkbox id=aceite> Autorizo o envio do briefing para a Reúna preparar a agenda e entrar em contato sobre o pedido. Tenho permissão para usar as imagens e li o <a target=_blank href="/privacidade/">aviso de privacidade</a>.</label></p>')
+ fields.insertAdjacentHTML('beforeend','<p><label><input type=checkbox id=aceite> Autorizo o envio dos dados e imagens pelo FormSubmit à Reúna para preparar a agenda e entrar em contato sobre o pedido. Tenho permissão para usar as imagens e li o <a target=_blank href="/privacidade/">aviso de privacidade</a>.</label></p>')
  }else if(k==='services'){
  if(!rows().length)add()
  idx=Math.min(rows().length-1,idx)
