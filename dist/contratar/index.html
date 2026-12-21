@@ -11,7 +11,7 @@
 .personal #examples{max-width:920px}
 @media(max-width:480px){.switcher a{padding:12px 9px;font-size:14px}}
 .swatches{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}.swatches button{font-size:14px;padding:8px}#identity{width:100%}label:not([hidden]){display:block;margin:14px 0}[hidden]{display:none!important}#fields #email{margin-top:12px}a{color:#3645bd}.go{display:inline-block;padding:14px 18px;border-radius:12px}#fields #aceite{width:18px}#err{font-weight:500}</style><main><header><a href="/"><img src="/publico/Reuna.svg" width=104 alt="Reúna"></a><em>Estúdio Amaral</em></header>
-<h1>Como funciona sua agenda?</h1><p>Prepare sua prévia personalizada. Este arquivo funciona localmente e gera um briefing para você revisar. Nesta demonstração use apenas exemplos fictícios. Não inclua contatos, histórico de clientes, dados de saúde, senhas ou chaves.</p>
+<h1>Briefing da sua empresa</h1><p>Prepare o briefing e envie-o por e-mail para a Reúna. Não inclua dados de clientes, informações de saúde, senhas ou dados bancários.</p>
 <select id=sample onchange="if(this.value)fill(examples[this.value-1])"><option value="">Preencher com um exemplo</option></select>
 <form id=brief><article><em>01 • Identidade</em><div class=grid>
 <label>Nome do negócio<input id=name required maxlength=60></label><label>Segmento<input id=sector required maxlength=45 placeholder="Ex. Estética"></label><label>Final do link desejado<input id=slug required placeholder="atelier-lua" maxlength=40></label><label>Cor principal<input type=color id=color value="#205448"></label></div>
@@ -74,13 +74,11 @@ $('brief').onsubmit=async e=>{e.preventDefault();$('done').textContent=$('err').
  c.photos=[];let cover=await picture($('cover').files[0]);if(cover)c.photos.push({svc:0,src:cover,caption:'@capa'})
  for(let [i,input] of [...document.querySelectorAll('#services input[type=file]')].entries())for(let file of input.files){if(c.photos.length>=8)throw Error('Máximo de oito imagens.');c.photos.push({svc:i,caption:c.services[i].title,src:await picture(file)})}
  if(!$('aceite').checked)throw Error('Confirme a autorização para preparar o briefing.')
- const minimum=c.team.length>4||c.services.length>20?2:c.team.length>1||c.services.length>10?1:0
- const chosen=Number(new URLSearchParams(location.search).get('plano')||0)
- const plan=Math.max(minimum,[0,1,2].includes(chosen)?chosen:0),names=['Solo','Equipe','Negócio'],prices=[249,449,799],fees=[99,179,329]
+ const plan=planFor(c.team.length,c.services.length),names=['Solo','Equipe','Negócio'],prices=[249,449,799],fees=[99,179,329]
  const ref=crypto.randomUUID().slice(0,8).toUpperCase(),owner=$('owner').value.trim(),email=$('email').value.trim()
  const payload={protocolo:ref,plano:names[plan],responsavel:owner,email,briefing:c}
  const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob)
- main.innerHTML='<header><a href="/"><img width="110" alt="Reúna" src="/publico/Reuna.svg"></a><em>Contratação</em></header><h1>Seu briefing está pronto</h1><p>Protocolo '+esc(ref)+' · Plano '+names[plan]+'</p><p>Para a Reúna receber os dados e as imagens, baixe o arquivo e envie-o por e-mail. Mantenha esta página aberta até concluir.</p><p><button id=download type=button>1. Baixar briefing</button></p><p><a class=go id=emailLink>2. Abrir e-mail para a Reúna</a></p><small id=notice role=status>No e-mail, anexe o arquivo baixado e envie. Use no checkout o mesmo e-mail informado no briefing.</small><p><label><input type=checkbox id=sent> Já enviei o e-mail com o briefing anexado</label></p><div id=payment hidden><h2>3. Implantação · R$ '+prices[plan]+'</h2><p>Após enviar o briefing, pague a implantação na Kiwify. A mensalidade de R$ '+fees[plan]+' começa após a ativação, com contratação separada.</p><a class=go id=pay target="_blank" rel="noopener">Pagar implantação na Kiwify</a><p><small>A Reúna confere o pagamento e entra em contato para ativar a agenda.</small></p></div><p><a href="/">Voltar ao site</a></p>'
+ main.innerHTML='<header><a href="/"><img width="110" alt="Reúna" src="/publico/Reuna.svg"></a><em>Contratação</em></header><h1>Seu briefing está pronto</h1><p>Protocolo '+esc(ref)+' · Plano '+names[plan]+'</p><p>Para a Reúna receber os dados e as imagens, baixe o arquivo e envie-o por e-mail. Mantenha esta página aberta até concluir.</p><p><button id=download type=button>1. Baixar briefing</button></p><p><a class=go id=emailLink>2. Abrir e-mail para a Reúna</a></p><small id=notice role=status>No e-mail, anexe o arquivo baixado e envie. Use no checkout o mesmo e-mail informado no briefing. Confirme o prazo de ativação com a Reúna antes de pagar.</small><p><label><input type=checkbox id=sent> Já enviei o e-mail com o briefing anexado</label></p><div id=payment hidden><h2>3. Implantação · R$ '+prices[plan]+'</h2><p>Após enviar o briefing, pague a implantação na Kiwify. A mensalidade de R$ '+fees[plan]+' começa após a ativação, com contratação separada.</p><a class=go id=pay target="_blank" rel="noopener">Pagar implantação na Kiwify</a><p><small>A Reúna confere o pagamento e entra em contato para ativar a agenda.</small></p></div><p><a href="/">Voltar ao site</a></p>'
  const a=document.createElement('a')
  $('download').onclick=()=>{a.href=url;a.download='Reuna-'+ref+'.json';a.click();$('notice').textContent='Arquivo preparado. Anexe o download ao e-mail antes de enviar.'}
  $('emailLink').href='mailto:appreuna@gmail.com?subject='+encodeURIComponent('Briefing Reúna · '+ref)+'&body='+encodeURIComponent('Olá, segue em anexo o briefing da empresa '+c.name+'. Protocolo '+ref+'. Plano '+names[plan]+'.')
@@ -138,7 +136,7 @@ async function colorsFrom(file){
 function swatches(cols){return '<div class="swatches">'+cols.map(v=>'<button type=button style="border-top:28px solid '+v+'" onclick="$(\'color\').value=\''+v+'\';show(false)">'+v.toUpperCase()+'</button>').join('')+'</div>'}
 
 const steps=[
-['name','Como se chama o seu negócio?','Use o nome que seus clientes conhecem. A implantação começa em R$ 249 e a mensalidade em R$ 99. O pedido só será enviado na última etapa.'],
+['name','Como se chama o seu negócio?','Use o nome que seus clientes conhecem. A implantação começa em R$ 249 e a mensalidade em R$ 99. Ao finalizar, você poderá baixar o briefing e enviá-lo por e-mail.'],
 ['sector','Em que área você trabalha?','Escolha uma sugestão ou escreva o seu segmento.'],
 ['slug','Qual será o seu link?','Use letras minúsculas, números e hífens. Este é o final do seu link de cadastro.'],
 ['identity','O que você já tem da sua marca?','Não precisa ter uma paleta pronta. Podemos partir do que você tem hoje.'],
@@ -172,6 +170,11 @@ async function begin(){
  steps.splice(1,2)
  pos=1
 }
+function planFor(team,services){
+ const requested=Number(new URLSearchParams(location.search).get('plano')||0)
+ const minimum=team>4||services>20?2:team>1||services>10?1:0
+ return Math.max(minimum,[0,1,2].includes(requested)?requested:0)
+}
 const saveFile=form.onsubmit
 let pos=0,part=0,idx=0,editingReview=false,urls=[]
 function rows(){return [...$('services').children]}
@@ -194,7 +197,7 @@ function show(focus=true){
  $('prev').disabled=pos===0&&!editingReview
  $('next').textContent=k==='review'?'Preparar pedido':editingReview&&k!=='services'?'Voltar à revisão':'Continuar'
  if(k==='review'){
- if(reg){const sampleLead={},size=$('team').value.split(',').length,n=rows().length;let plan=Math.max(sampleLead.plan||0,size>4||n>20?2:size>1||n>10?1:0);hint+=' Plano '+['Solo','Equipe','Negócio'][plan]+' · R$ '+[249,449,799][plan]+' de implantação e R$ '+[99,179,329][plan]+'/mês após a ativação. Revise as respostas antes de preparar o arquivo. O envio por e-mail e o pagamento são etapas separadas.'}
+ if(reg){const size=$('team').value.split(',').length,n=rows().length;let plan=planFor(size,n);hint+=' Plano '+['Solo','Equipe','Negócio'][plan]+' · R$ '+[249,449,799][plan]+' de implantação e R$ '+[99,179,329][plan]+'/mês após a ativação. Revise as respostas antes de preparar o arquivo. O envio por e-mail e o pagamento são etapas separadas.'}
 
  steps.slice(0,-1).forEach(([key],i)=>{
  let t=controls[key],value=key==='services'?rows().map(r=>{let [a,b,m,d,p]=r.querySelectorAll('input');return a.value+' · R$ '+b.value+' · '+m.value+' min · '+d.value+' dias · '+p.files.length+' fotos'}).join(' / '):key==='week'?[...t.querySelectorAll(':checked')].map(v=>v.parentNode.innerText.trim()).join(', '):key==='club'?t.checked?'Sim':'Não':['logo','cover'].includes(key)?t.files[0]?.name:t.value
