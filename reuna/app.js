@@ -76,7 +76,7 @@ function showcase(){
 let dayFilter=''
 function daily(){return `<div class=row><label>Agenda por data<input type=date id=filterday value="${dayFilter}"></label><div>${btn('Hoje','today')+btn('Todas','all')}</div></div>`}
 
-const plans=['Solo','Equipe','Negócio'],fees=[99,179,329],setup=[249,449,799]
+const plans=['Solo','Equipe','Negócio'],fees=['69,90','129,90','249,90'],setup=[149,299,499]
 function orders(){
  const orders=state.orders||[]
  return `<section class=orderlist><h2>Briefings recebidos · ${orders.length}</h2>

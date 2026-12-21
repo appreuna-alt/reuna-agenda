@@ -77,7 +77,7 @@ $('brief').onsubmit=async e=>{e.preventDefault();$('done').textContent=$('err').
  if(pass!==$('repetir').value)throw Error('As senhas precisam ser iguais.')
  if(!$('aceite').checked)throw Error('Confirme a autorização para enviar o briefing.')
  if(new Blob([JSON.stringify(c)]).size>10500000)throw Error('As imagens excedem o tamanho permitido. Remova ou reduza algumas fotos e tente novamente.')
- const r=await fetch('/api/empresa/pedido',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cfg:c,email:$('email').value.trim(),owner:$('owner').value.trim(),pass,consent:true})})
+ const r=await fetch('/api/empresa/pedido',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cfg:c,email:$('email').value.trim(),owner:$('owner').value.trim(),pass,plan:chosenPlan,consent:true})})
  const b=await r.json()
  if(!r.ok)throw Error(b.error)
  if(!b.checkout)throw Error('O briefing foi recebido, mas o checkout está indisponível. Fale com a Reúna antes de enviar novamente.')
@@ -90,6 +90,7 @@ $('brief').onsubmit=async e=>{e.preventDefault();$('done').textContent=$('err').
  location.assign(b.checkout)
  }catch(e){$('err').textContent=e.message}}
 const query=new URLSearchParams(location.search)
+const chosenPlan=[1,2].includes(Number(query.get('plano')))?Number(query.get('plano')):0
 let reg=false,starting=true
 const form=$('brief'),sample=$('sample'),controls={}
 for(let k of ['name','sector','slug','color','logo','team','week','open','end','services','club','policy','address','maps','whatsapp','phone','notes','identity','references','cover','err','done'])controls[k]=$(k)
@@ -138,7 +139,7 @@ async function colorsFrom(file){
 function swatches(cols){return '<div class="swatches">'+cols.map(v=>'<button type=button style="border-top:28px solid '+v+'" onclick="$(\'color\').value=\''+v+'\';show(false)">'+v.toUpperCase()+'</button>').join('')+'</div>'}
 
 const steps=[
-['name','Como se chama o seu negócio?','Use o nome que seus clientes conhecem. A implantação começa em R$ 249 e a mensalidade em R$ 99. O pedido só será enviado na última etapa.'],
+['name','Como se chama o seu negócio?','Use o nome que seus clientes conhecem. A implantação começa em R$ 149 e a mensalidade em R$ 69,90. O pedido só será enviado na última etapa.'],
 ['sector','Em que área você trabalha?','Escolha uma sugestão ou escreva o seu segmento.'],
 ['slug','Qual será o seu link?','Use letras minúsculas, números e hífens. Este é o final do seu link de cadastro.'],
 ['identity','O que você já tem da sua marca?','Não precisa ter uma paleta pronta. Podemos partir do que você tem hoje.'],
@@ -194,7 +195,7 @@ function show(focus=true){
  $('prev').disabled=pos===0&&!editingReview
  $('next').textContent=k==='review'?(reg?'Enviar briefing e ir ao pagamento':'Baixar briefing'):editingReview&&k!=='services'?'Voltar à revisão':'Continuar'
  if(k==='review'){
- if(reg){const sampleLead={},size=$('team').value.split(',').length,n=rows().length;let plan=Math.max(sampleLead.plan||0,size>4||n>20?2:size>1||n>10?1:0);hint+=' Plano '+['Solo','Equipe','Negócio'][plan]+' · R$ '+[249,449,799][plan]+' de implantação e R$ '+[99,179,329][plan]+'/mês após a ativação. Sem frete. Ao enviar, sua conta será criada e você seguirá para a Kiwify. A cobrança só ocorre ao confirmar o pagamento.'}
+ if(reg){const sampleLead={},size=$('team').value.split(',').length,n=rows().length;let plan=Math.max(chosenPlan,size>4||n>20?2:size>1||n>10?1:0);hint+=' Plano '+['Solo','Equipe','Negócio'][plan]+' · R$ '+[149,299,499][plan]+' de implantação e R$ '+['69,90','129,90','249,90'][plan]+'/mês após a ativação. Sem frete. Ao enviar, sua conta será criada e você seguirá para a Kiwify. A cobrança só ocorre ao confirmar o pagamento.'}
 
  steps.slice(0,-1).forEach(([key],i)=>{
  let t=controls[key],value=key==='services'?rows().map(r=>{let [a,b,m,d,p]=r.querySelectorAll('input');return a.value+' · R$ '+b.value+' · '+m.value+' min · '+d.value+' dias · '+p.files.length+' fotos'}).join(' / '):key==='week'?[...t.querySelectorAll(':checked')].map(v=>v.parentNode.innerText.trim()).join(', '):key==='club'?t.checked?'Sim':'Não':['logo','cover'].includes(key)?t.files[0]?.name:t.value

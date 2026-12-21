@@ -79,7 +79,7 @@ const latest=id=>one('SELECT * FROM contracts WHERE company=? ORDER BY id DESC L
 function subscribe(id,status,fee,reason=''){
  run('INSERT INTO contracts(company,day,status,fee,reason) VALUES(?,?,?,?,?)',id,today(),status,fee,reason)
 }
-const tariff=c=>c.team.length===1?9900:c.team.length<=4?17900:32900
+const tariff=c=>c.team.length>4||c.services.length>20?24990:c.team.length>1||c.services.length>10?12990:6990
 tx(()=>{
  for(let x of all('SELECT * FROM companies'))if(!latest(x.id))subscribe(x.id,x.active?'Ativa':'Pausada',tariff(JSON.parse(x.cfg)))
  db.exec("INSERT OR IGNORE INTO prices SELECT b.id,round(json_extract(c.cfg,'$.services['||b.svc||'].price')*100) FROM bookings b JOIN companies c ON b.company=c.id")
@@ -130,17 +130,23 @@ if(sendMail){
  setInterval(outbox.drain,30000).unref()
  setImmediate(outbox.drain)
 }else console.warn('Reúna: e-mail aguardando configuração. Briefings serão enfileirados.')
-const price=[249,449,799],monthly=[99,179,329]
+const price=[149,299,499],monthly=[69.9,129.9,249.9]
 
 const kiwifyLinks=[
- ['https://pay.kiwify.com.br/ARzNoAX','https://pay.kiwify.com.br/2P2O79i'],
- ['https://pay.kiwify.com.br/Uvilj9J','https://pay.kiwify.com.br/QKBSUVz'],
- ['https://pay.kiwify.com.br/9zcRuRJ','https://pay.kiwify.com.br/6RGqv2h']
+ ['https://pay.kiwify.com.br/ARzNoAX','https://pay.kiwify.com.br/AdBIQSq'],
+ ['https://pay.kiwify.com.br/Uvilj9J','https://pay.kiwify.com.br/QufsN7m'],
+ ['https://pay.kiwify.com.br/9zcRuRJ','https://pay.kiwify.com.br/9gdkOY2']
 ]
 for(const [plan,links] of kiwifyLinks.entries()){
  for(const [i,url] of links.entries())run('INSERT OR IGNORE INTO offers(plan,kind,url) VALUES(?,?,?)',plan,i?'mensalidade':'implantacao',url)
 }
 
+db.exec('CREATE TABLE IF NOT EXISTS price_updates(version TEXT PRIMARY KEY)')
+tx(()=>{
+ if(run("INSERT OR IGNORE INTO price_updates VALUES('lancamento-v1')").changes){
+ for(const [i,links] of kiwifyLinks.entries())run("INSERT OR REPLACE INTO offers VALUES(?,'mensalidade',?)",i,links[1])
+ }
+})
 const planFor=c=>Math.max(c.team.length>4?2:c.team.length>1?1:0,c.services.length>20?2:c.services.length>10?1:0)
 function checkoutURL(plan,kind,ref){
  const url=one('SELECT url FROM offers WHERE plan=? AND kind=?',plan,kind)?.url
@@ -157,7 +163,7 @@ async function onboard(b,req){
  const x=b.cfg
  try{validate(x)}catch{check(false,'Revise as informações do briefing.',400)}
  const cfg={...publicCfg(x),...media(x,x.services.length),...locationFields(x),frequency:0,notes:textValue(x.notes,1200),identity:textValue(x.identity,150),references:textValue(x.references,650)}
- const plan=planFor(cfg)
+ const plan=Math.max(planFor(cfg),[0,1,2].includes(b.plan)?b.plan:0)
  const stored=JSON.stringify(cfg)
  check(Buffer.byteLength(stored)<11000000,'Use imagens menores.',413)
  const h=await hash(b.pass)
@@ -167,7 +173,7 @@ async function onboard(b,req){
  check(fs.statfsSync(dir).bavail*fs.statfsSync(dir).bsize>70000000,'Espaço insuficiente. Contate a Reúna.',503)
  const cid=createCompany(cfg,email,h),ref=rand()
  run('UPDATE companies SET active=0 WHERE id=?',cid)
- subscribe(cid,'Pausada',monthly[plan]*100,'Em análise')
+ subscribe(cid,'Pausada',Math.round(monthly[plan]*100),'Em análise')
  run('INSERT INTO pedidos VALUES(?,?,?,?,?,?,?,?)',cid,new Date().toISOString(),owner,email,stored,plan,'privacidade-v1',ref)
  const checkout=checkoutURL(plan,'implantacao',ref)
  check(checkout,'Pagamento indisponível. Tente novamente em instantes.',409)
