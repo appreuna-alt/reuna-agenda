@@ -6,7 +6,7 @@ const btn=(text,action,id='',cls='')=>`<button type=button data-act="${action}" 
 const field=(label,n,type='text',v='')=>`<label>${label}<input name="${n}" type="${type}" required value="${esc(v)}" ${type==='password'?'minlength=12 maxlength=128':''}></label>`
 const email=field('E-mail','email','email'),pass=field('Senha · mínimo de 12 caracteres','pass','password'),empty='<article>Nada por aqui ainda.</article>'
 let state,c,tab=role==='empresa'?1:0,timer,editing,registering=false,request=0
-const slug=new URLSearchParams(location.search).get('empresa')||'leticia'
+const slug=new URLSearchParams(location.search).get('empresa')||'virela'
 $('area').textContent=labels[role]||'Central de acesso'
 function toast(t){clearTimeout(timer);$('toast').textContent=t;$('toast').hidden=false;timer=setTimeout(()=>$('toast').hidden=true,4800)}
 const other=$('other')
@@ -155,7 +155,7 @@ let cover=null
 function applyIdentity(){
  if(!c)return
  document.body.classList.add('atelier')
- document.body.classList.toggle('caetano',c.slug==='leticia')
+ document.body.classList.toggle('virela',c.slug==='virela')
  let hex=c.color
  let rgb=hex.slice(1).match(/../g).map(x=>parseInt(x,16))
  const luminance=()=>rgb.map(x=>x/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((s,x,i)=>s+x*[.2126,.7152,.0722][i],0)
@@ -177,7 +177,7 @@ function collection(){
 }
 function palette(){
  if(!c)return ''
- let colors=c.slug==='leticia'?[c.color,'#B98048','#EED9C9','#FDF8F2']:[c.color]
+ let colors=c.slug==='virela'?[c.color,'#B98048','#EED9C9','#FDF8F2']:[c.color]
  return `<section class=palette><h2>Identidade do espaço</h2>${signature()}<div class=samples>${colors.map(x=>`<div><div style="background:${x}"></div>${esc(x.toUpperCase())}</div>`).join('')}</div>${banner()}</section>`
 }
 

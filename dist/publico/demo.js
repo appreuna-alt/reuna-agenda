@@ -55,7 +55,7 @@ function initial(cfg,example){
 }
 async function api(slug,role,op,b){
  let model
- if(slug==='leticia')model=await leticia()
+ if(slug==='virela')model=await virela()
  else if(Object.hasOwn(models,slug)){
  let [name,sector,color,owner,...svcs]=models[slug]
  model={name,sector,color,slug,team:[owner],services:svcs.map(([title,price,minutes,repeat])=>({title,price,minutes,repeat})),photos:[{svc:0,caption:'@capa',src:'/publico/'+slug+'0.jpg'},...svcs.map(([caption],svc)=>({svc,caption,src:'/publico/'+slug+(svc+1)+'.jpg'}))],open:540,end:1080,week:[1,2,3,4,5,6],club:slug==='barbearia',policy:'Remarque com 24 horas de antecedência.'}
@@ -63,7 +63,7 @@ async function api(slug,role,op,b){
  const key=model?'modelo-'+slug:'pedido-'+slug.slice(7)
  return save(key,o=>{
  if(!o.agenda&&model)o.agenda=initial(model,true)
- if(model&&slug!=='leticia'&&o.agenda.cfg.photos.some(p=>p.src==='/publico/'+slug+'.svg')){
+ if(model&&slug!=='virela'&&o.agenda.cfg.photos.some(p=>p.src==='/publico/'+slug+'.svg')){
  const cfg=o.agenda.cfg
  const existing=cfg.photos.filter(p=>!p.src.endsWith('.svg'))
  cfg.photos=existing.length?[model.photos[0],...existing]:model.photos
@@ -107,6 +107,6 @@ async function api(slug,role,op,b){
  })
 }
 let data
-function leticia(){return data??=fetch('/publico/leticia.json').then(r=>r.json())}
+function virela(){return data??=fetch('/publico/virela.json').then(r=>r.json())}
 return {api,sales,models}
 })()
