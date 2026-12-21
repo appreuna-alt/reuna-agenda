@@ -122,6 +122,16 @@ CREATE TABLE IF NOT EXISTS offers(plan INTEGER,kind TEXT,url TEXT,PRIMARY KEY(pl
 CREATE UNIQUE INDEX IF NOT EXISTS separate_emails ON users(role,ifnull(company,0),email);
 CREATE UNIQUE INDEX IF NOT EXISTS company_email ON users(email) WHERE role='empresa';`)
 const price=[249,449,799],monthly=[99,179,329]
+
+const kiwifyLinks=[
+ ['https://pay.kiwify.com.br/ARzNoAX','https://pay.kiwify.com.br/2P2O79i'],
+ ['https://pay.kiwify.com.br/Uvilj9J','https://pay.kiwify.com.br/QKBSUVz'],
+ ['https://pay.kiwify.com.br/9zcRuRJ','https://pay.kiwify.com.br/6RGqv2h']
+]
+for(const [plan,links] of kiwifyLinks.entries()){
+ for(const [i,url] of links.entries())run('INSERT OR IGNORE INTO offers(plan,kind,url) VALUES(?,?,?)',plan,i?'mensalidade':'implantacao',url)
+}
+
 const planFor=c=>Math.max(c.team.length>4?2:c.team.length>1?1:0,c.services.length>20?2:c.services.length>10?1:0)
 function checkoutURL(plan,kind,ref){
  const url=one('SELECT url FROM offers WHERE plan=? AND kind=?',plan,kind)?.url
