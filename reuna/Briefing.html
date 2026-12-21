@@ -82,6 +82,11 @@ $('brief').onsubmit=async e=>{e.preventDefault();$('done').textContent=$('err').
  if(!r.ok)throw Error(b.error)
  if(!b.checkout)throw Error('O briefing foi recebido, mas o checkout está indisponível. Fale com a Reúna antes de enviar novamente.')
  $('done').textContent='Briefing recebido. Abrindo o pagamento seguro na Kiwify…'
+ const payment=document.createElement('a')
+ payment.href=b.checkout
+ payment.textContent='Continuar para o pagamento'
+ $('done').append(' ',payment)
+ $('next').hidden=$('prev').hidden=true
  location.assign(b.checkout)
  }catch(e){$('err').textContent=e.message}}
 const query=new URLSearchParams(location.search)
@@ -187,9 +192,9 @@ function show(focus=true){
  $('count').textContent=number+' de '+total
  $('progress').style.width=number/total*100+'%'
  $('prev').disabled=pos===0&&!editingReview
- $('next').textContent=k==='review'?(reg?'Enviar briefing e criar conta':'Baixar briefing'):editingReview&&k!=='services'?'Voltar à revisão':'Continuar'
+ $('next').textContent=k==='review'?(reg?'Enviar briefing e ir ao pagamento':'Baixar briefing'):editingReview&&k!=='services'?'Voltar à revisão':'Continuar'
  if(k==='review'){
- if(reg){const sampleLead={},size=$('team').value.split(',').length,n=rows().length;let plan=Math.max(sampleLead.plan||0,size>4||n>20?2:size>1||n>10?1:0);hint+=' Plano '+['Solo','Equipe','Negócio'][plan]+' · R$ '+[249,449,799][plan]+' de implantação e R$ '+[99,179,329][plan]+'/mês após a ativação. Revise as respostas antes de enviar. Este envio não gera cobrança automática.'}
+ if(reg){const sampleLead={},size=$('team').value.split(',').length,n=rows().length;let plan=Math.max(sampleLead.plan||0,size>4||n>20?2:size>1||n>10?1:0);hint+=' Plano '+['Solo','Equipe','Negócio'][plan]+' · R$ '+[249,449,799][plan]+' de implantação e R$ '+[99,179,329][plan]+'/mês após a ativação. Sem frete. Ao enviar, sua conta será criada e você seguirá para a Kiwify. A cobrança só ocorre ao confirmar o pagamento.'}
 
  steps.slice(0,-1).forEach(([key],i)=>{
  let t=controls[key],value=key==='services'?rows().map(r=>{let [a,b,m,d,p]=r.querySelectorAll('input');return a.value+' · R$ '+b.value+' · '+m.value+' min · '+d.value+' dias · '+p.files.length+' fotos'}).join(' / '):key==='week'?[...t.querySelectorAll(':checked')].map(v=>v.parentNode.innerText.trim()).join(', '):key==='club'?t.checked?'Sim':'Não':['logo','cover'].includes(key)?t.files[0]?.name:t.value
@@ -197,7 +202,7 @@ function show(focus=true){
  })
  fields.insertAdjacentHTML('beforeend','<h2>Acesso da empresa</h2><p>Responsável e e-mail de acesso</p>')
  fields.append($('owner'),$('email'))
- fields.insertAdjacentHTML('beforeend','<label>Senha (mínimo de 12 caracteres)<input autocomplete=new-password type=password id=senha minlength=12 maxlength=128 required></label><label>Repita a senha<input autocomplete=new-password type=password id=repetir required></label><p><label><input type=checkbox id=aceite> Autorizo a Reúna a receber e armazenar este briefing para avaliar o pedido, personalizar a agenda e entrar em contato. Tenho permissão para usar as imagens e li o <a target=_blank href="/privacidade">aviso de privacidade</a>.</label></p>')
+ fields.insertAdjacentHTML('beforeend','<label>Senha (mínimo de 12 caracteres)<input autocomplete=new-password type=password id=senha minlength=12 maxlength=128 required></label><label>Repita a senha<input autocomplete=new-password type=password id=repetir required></label><p><label><input type=checkbox id=aceite> Autorizo a Reúna a receber este briefing por e-mail e armazená-lo para avaliar o pedido, personalizar a agenda e entrar em contato. Tenho permissão para usar as imagens e li o <a target=_blank href="/privacidade">aviso de privacidade</a>.</label></p>')
  }else if(k==='services'){
  if(!rows().length)add()
  idx=Math.min(rows().length-1,idx)

@@ -2,3 +2,5 @@ privado/
 *.sqlite*
 .env*
 *.log
+
+node_modules/

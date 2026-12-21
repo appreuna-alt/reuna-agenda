@@ -1,3 +1,5 @@
+import {queue,gmail} from './correio.mjs'
+import nodemailer from 'nodemailer'
 import http from 'node:http'
 import fs from 'node:fs'
 import {DatabaseSync} from 'node:sqlite'
@@ -121,6 +123,12 @@ db.exec(`CREATE TABLE IF NOT EXISTS pedidos(
 CREATE TABLE IF NOT EXISTS offers(plan INTEGER,kind TEXT,url TEXT,PRIMARY KEY(plan,kind));
 CREATE UNIQUE INDEX IF NOT EXISTS separate_emails ON users(role,ifnull(company,0),email);
 CREATE UNIQUE INDEX IF NOT EXISTS company_email ON users(email) WHERE role='empresa';`)
+const sendMail=gmail(process.env,options=>nodemailer.createTransport(options))
+const outbox=queue(db,sendMail)
+if(sendMail){
+ setInterval(outbox.drain,30000).unref()
+ setImmediate(outbox.drain)
+}else console.warn('Reúna: e-mail aguardando configuração. Briefings serão enfileirados.')
 const price=[249,449,799],monthly=[99,179,329]
 
 const kiwifyLinks=[
@@ -160,7 +168,11 @@ async function onboard(b,req){
  run('UPDATE companies SET active=0 WHERE id=?',cid)
  subscribe(cid,'Pausada',monthly[plan]*100,'Em análise')
  run('INSERT INTO pedidos VALUES(?,?,?,?,?,?,?,?)',cid,new Date().toISOString(),owner,email,stored,plan,'privacidade-v1',ref)
- return {plan,ref,setup:price[plan],monthly:monthly[plan],checkout:checkoutURL(plan,'implantacao',ref)}
+ const checkout=checkoutURL(plan,'implantacao',ref)
+ check(checkout,'Pagamento indisponível. Tente novamente em instantes.',409)
+ outbox.add(cid)
+ setImmediate(outbox.drain)
+ return {plan,ref,setup:price[plan],monthly:monthly[plan],checkout}
  })
 }
 function throttle(req,scope,n){
