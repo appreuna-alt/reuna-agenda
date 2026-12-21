@@ -82,7 +82,7 @@ $('brief').onsubmit=async e=>{e.preventDefault();$('done').textContent=$('err').
  const a=document.createElement('a')
  $('download').onclick=()=>{a.href=url;a.download='Reuna-'+ref+'.json';a.click();$('notice').textContent='Arquivo preparado. Anexe o download ao e-mail antes de enviar.'}
  $('emailLink').href='mailto:appreuna@gmail.com?subject='+encodeURIComponent('Briefing Reúna · '+ref)+'&body='+encodeURIComponent('Olá, segue em anexo o briefing da empresa '+c.name+'. Protocolo '+ref+'. Plano '+names[plan]+'.')
- $('sent').onchange=()=>$('payment').hidden=!$('sent').checked
+ $('sent').onchange=()=>{if($('sent').checked)location.assign('/planos/?pedido='+encodeURIComponent(ref)+'&min='+plan)}
  const pay=new URL(KiwifyReuna.link(plan,'implantacao'));pay.searchParams.set('sck',ref);$('pay').href=pay.href
  scrollTo(0,0)
  }catch(e){$('err').textContent=e.message}
