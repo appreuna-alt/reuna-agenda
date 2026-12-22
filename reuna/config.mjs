@@ -10,10 +10,11 @@ const validText=(v,n)=>typeof v=='string'&&v.trim().length>0&&v.length<=n
 function validate(c){
 const num=(n,a,b)=>Number.isInteger(n)&&n>=a&&n<=b
 if(!validText(c.name,60)||!validText(c.sector,45)||!validText(c.slug,40)||!/^([a-z0-9]+-)*[a-z0-9]+$/.test(c.slug)||!/^#[\da-f]{6}$/i.test(c.color)||typeof c.club!='boolean'||!validText(c.policy,500)||typeof c.notes!='string'||c.notes.length>1200)throw Error('Confira nome, segmento, cor, política e link em minúsculas sem espaços.')
-if(!Array.isArray(c.team)||!num(c.team.length,1,10)||!c.team.every(n=>validText(n,40))||new Set(c.team).size!==c.team.length)throw Error('Use de 1 a 10 nomes de agenda distintos.')
+const here=Array.isArray(c.team)?c.team.filter((n,i)=>!c.people?.[i]?.off):[]
+if(!num(here.length,1,10)||c.team.length>200||!c.team.every(n=>validText(n,40))||new Set(here).size!==here.length)throw Error('Use de 1 a 10 nomes de agenda distintos.')
 if(!num(c.open,0,1439)||!num(c.end,c.open+15,1440)||!Array.isArray(c.week)||!c.week.length||!c.week.every(x=>num(x,0,6)))throw Error('Confira dias e expediente.')
 if(!Array.isArray(c.services)||!num(c.services.length,1,30)||!c.services.every(x=>validText(x.title,70)&&Number.isFinite(x.price)&&x.price>=0&&x.price<=99999&&num(x.minutes,15,c.end-c.open)&&num(x.repeat,0,365)))throw Error('Use 1 a 30 serviços, com preço válido, ao menos 15 minutos dentro do expediente e retorno entre 0 e 365 dias.')
-if(c.people!==undefined&&(!Array.isArray(c.people)||c.people.length!==c.team.length||!c.people.every(p=>p&&typeof p.role==='string'&&p.role.length<=40&&Array.isArray(p.svcs)&&p.svcs.length&&p.svcs.every(i=>num(i,0,c.services.length-1))&&new Set(p.svcs).size===p.svcs.length)||!c.services.every((s,i)=>c.people.some(p=>p.svcs.includes(i)))))throw Error('Cada pessoa precisa fazer ao menos um serviço, e cada serviço precisa de ao menos uma pessoa.')
+if(c.people!==undefined&&(!Array.isArray(c.people)||c.people.length!==c.team.length||!c.people.every(p=>p&&typeof p.role==='string'&&p.role.length<=40&&Array.isArray(p.svcs)&&p.svcs.length&&p.svcs.every(i=>num(i,0,c.services.length-1))&&new Set(p.svcs).size===p.svcs.length)||!c.services.every((s,i)=>c.people.some(p=>!p.off&&p.svcs.includes(i)))))throw Error('Cada pessoa precisa fazer ao menos um serviço, e cada serviço precisa de ao menos uma pessoa.')
 return c}
 function emailError(v){
  const m=/^[^\s@]+@([^\s@]+)\.([^\s@.]+)$/.exec(String(v).trim().toLowerCase())
@@ -28,6 +29,19 @@ function addressError(v){
 }
 const time=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')
 // Sem a ficha da equipe (empresas antigas), todos fazem todos os serviços.
-const staffFor=(c,svc)=>c.team.map((_,i)=>i).filter(i=>!c.people||c.people[i].svcs.includes(svc))
-const crew=c=>c.team.map((n,i)=>{const p=c.people?.[i];return n+(p?.role?' ('+p.role+')':'')+(p&&c.team.length>1?': '+p.svcs.map(s=>c.services[s].title).join(', '):'')})
-export {staffFor,crew,examples,validate,time,emailError,addressError}
+const staffFor=(c,svc)=>c.team.map((_,i)=>i).filter(i=>!c.people||!c.people[i].off&&c.people[i].svcs.includes(svc))
+const crew=c=>c.team.flatMap((n,i)=>{const p=c.people?.[i];return p?.off?[]:n+(p?.role?' ('+p.role+')':'')+(p&&c.team.length>1?': '+p.svcs.map(s=>c.services[s].title).join(', '):'')})
+// A posição na lista identifica a pessoa nas reservas. Quem sai fica marcado como off e mantém o histórico.
+function editTeam(c,rows){
+ const team=[...c.team],all=c.services.map((_,i)=>i)
+ const people=team.map((_,i)=>({...(c.people?.[i]||{role:'',svcs:all}),off:true}))
+ const used=new Set()
+ for(const r of rows){
+  const p={role:String(r?.role??'').trim(),svcs:Array.isArray(r?.svcs)?[...r.svcs].sort((a,b)=>a-b):[]},name=String(r?.name??'').trim()
+  if(r?.i==null){team.push(name);people.push(p);continue}
+  if(!Number.isInteger(r.i)||!(r.i in c.team)||used.has(r.i))throw Error('Pessoa inválida.')
+  used.add(r.i);team[r.i]=name;people[r.i]=p
+ }
+ return validate({...c,team,people})
+}
+export {editTeam,staffFor,crew,examples,validate,time,emailError,addressError}

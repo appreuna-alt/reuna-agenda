@@ -11,7 +11,7 @@ import fs from 'node:fs'
 import {DatabaseSync} from 'node:sqlite'
 import {randomBytes,createHash,timingSafeEqual,scrypt} from 'node:crypto'
 import {promisify} from 'node:util'
-import {staffFor,examples,validate,time,emailError,addressError} from './config.mjs'
+import {editTeam,staffFor,examples,validate,time,emailError,addressError} from './config.mjs'
 import {fileURLToPath} from 'node:url'
 process.umask(0o077)
 process.env.TZ='America/Sao_Paulo'
@@ -137,7 +137,7 @@ function limit(ip){
  check(recent.length<30,'Muitas tentativas. Aguarde um minuto.',429)
  attempts.set(ip,[...recent,now])
 }
-const publicCfg=c=>({name:c.name,color:c.color,slug:c.slug,team:c.team,...(c.people?{people:c.people.map(({role,svcs})=>({role,svcs}))}:{}),sector:c.sector,services:c.services.map(({title,price,minutes,repeat})=>({title,price,minutes,repeat})),week:c.week,end:c.end,open:c.open,club:c.club,policy:c.policy})
+const publicCfg=c=>({name:c.name,color:c.color,slug:c.slug,team:c.team,...(c.people?{people:c.people.map(({role,svcs,off})=>({role,svcs,...(off?{off}:{})}))}:{}),sector:c.sector,services:c.services.map(({title,price,minutes,repeat})=>({title,price,minutes,repeat})),week:c.week,end:c.end,open:c.open,club:c.club,policy:c.policy})
 function slots(cid,uid,c,svc,staff,day,except=0){
  check(Number.isInteger(svc)&&c.services[svc]&&Number.isInteger(staff)&&c.team[staff]&&typeof day==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(day)&&day>=today()&&day<=plus(today(),366)&&day===plus(day,0),'Data ou serviço inválido.',400)
  check(staffFor(c,svc).includes(staff),'Essa pessoa não faz esse serviço. Escolha outra.',400)
@@ -188,6 +188,12 @@ tx(()=>{
  }
 })
 const planFor=c=>Math.max(c.team.length>4?2:c.team.length>1?1:0,c.services.length>20?2:c.services.length>10?1:0)
+const working=c=>c.team.filter((_,i)=>!c.people?.[i]?.off).length
+// Quem já está na agenda nunca é bloqueado, mesmo acima do limite do plano.
+function teamLimit(cid,c){
+ const order=one('SELECT plan FROM pedidos WHERE company=?',cid),fee=latest(cid)?.fee||0
+ return Math.max(working(c),[1,4,10][order?order.plan:fee>=24990?2:fee>=12990?1:0])
+}
 function checkoutURL(plan,kind,ref){
  const url=one('SELECT url FROM offers WHERE plan=? AND kind=?',plan,kind)?.url
  if(!url)return ''
@@ -203,6 +209,7 @@ async function onboard(b,req){
  check(!emailError(email),emailError(email),400)
  const x=b.cfg
  try{validate(x)}catch{check(false,'Revise as informações do briefing.',400)}
+ check(!x.people?.some(p=>p.off),'Revise a equipe.',400)
  check(!addressError(x.address),addressError(x.address),400)
  const cfg={...publicCfg(x),...media(x,x.services.length),...locationFields(x),frequency:0,notes:textValue(x.notes,1200),identity:textValue(x.identity,150),references:textValue(x.references,650)}
  const plan=Math.max(planFor(cfg),[0,1,2].includes(b.plan)?b.plan:0)
@@ -336,7 +343,7 @@ async function api(req,res,role,op,b){
  r.offers=all('SELECT * FROM offers')
  r.events=all("SELECT * FROM contracts ORDER BY id");r.companies=all(`SELECT c.id,c.slug,c.active,c.cfg,u.email,(SELECT COUNT(*) FROM users WHERE company=c.id AND role='cliente') clients,(SELECT COUNT(*) FROM bookings WHERE company=c.id AND status='marcado') bookings FROM companies c JOIN users u ON c.id=u.company AND u.role='empresa' ORDER BY c.id DESC`).map(x=>({...x,contract:latest(x.id),profile:profile(one("SELECT id FROM users WHERE company=? AND role='empresa'",x.id).id),cfg:{...JSON.parse(x.cfg),photos:[],logo:''}}))
  }else{
- if(manager)r.whatsapp=wa.summary(cid)
+ if(manager){r.whatsapp=wa.summary(cid);r.teamLimit=teamLimit(cid,c)}
  if(customer)r.waEnabled=!!wa.summary(cid).phone
  if(manager){const p=one('SELECT plan,ref FROM pedidos WHERE company=?',cid);if(p){
   r.billing=recurring.view(cid)
@@ -385,6 +392,17 @@ async function api(req,res,role,op,b){
  check(typeof b.reason==='string'&&b.reason.trim(),'Registre o feedback recebido.',400)
  run("UPDATE contracts SET reason=? WHERE id=? AND status='Cancelada'",textValue(b.reason,500),id)
  audit(op,id);return {ok:true}
+ }
+ if(manager&&op==='team'){
+ check(b.seen===JSON.stringify([c.team,c.people||null]),'A equipe mudou em outra tela. Atualize a página antes de salvar.',409)
+ check(Array.isArray(b.rows)&&b.rows.length,'A agenda precisa de ao menos uma pessoa.',400)
+ const max=teamLimit(cid,c)
+ check(b.rows.length<=max,'Seu plano atende até '+max+(max===1?' pessoa':' pessoas')+'. Para aumentar, fale com a Reúna.',409)
+ let next
+ try{next=editTeam(c,b.rows)}catch{check(false,'Confira os nomes, que não podem se repetir. Cada pessoa precisa de um serviço, e cada serviço precisa de alguém.',400)}
+ const held=all("SELECT svc,staff,day,start FROM bookings WHERE company=? AND status='marcado' AND day>=? ORDER BY day,start",cid,today()).filter(x=>!staffFor(next,x.svc).includes(x.staff))
+ if(held.length){const x=held[0];check(false,c.team[x.staff]+' ainda tem '+c.services[x.svc].title+' marcado para '+x.day.split('-').reverse().join('/')+' às '+time(x.start)+(held.length>1?' e mais '+(held.length-1)+' reserva(s) afetada(s)':'')+'. Conclua, cancele ou peça à cliente para remarcar antes.',409)}
+ run('UPDATE companies SET cfg=? WHERE id=?',JSON.stringify(next),cid);audit(op,cid);return {ok:true}
  }
  if(manager&&op==='catalog'){
  check(Array.isArray(b.values)&&b.values.length===c.services.length&&b.values.every(x=>Number.isSafeInteger(x)&&x>=0&&x<=9999900),'Confira os preços.',400)

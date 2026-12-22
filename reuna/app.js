@@ -9,7 +9,7 @@ let state,c,tab=0,timer,editing,registering=false,request=0
 const slug=new URLSearchParams(location.search).get('empresa')
 if(role==='cliente'&&new URLSearchParams(location.search).has('avisos'))tab=2
 $('area').textContent=labels[role]||'Central de acesso'
-function crew(c){return c.team.map((n,i)=>{const p=c.people?.[i];return esc(n)+(p?.role?' · '+esc(p.role):'')+(p&&c.team.length>1?' · '+p.svcs.map(s=>esc(c.services[s].title)).join(', '):'')}).join('<br>')}
+function crew(c){return c.team.flatMap((n,i)=>{const p=c.people?.[i];return p?.off?[]:esc(n)+(p?.role?' · '+esc(p.role):'')+(p&&c.team.length>1?' · '+p.svcs.map(s=>esc(c.services[s].title)).join(', '):'')}).join('<br>')}
 function brief(c){const n=c.notes||'';return [['Identidade',c.identity],['Referências',c.references],['Observações',n]].filter(([k,v])=>v&&(k==='Observações'||!n.includes(v))).map(([k,v])=>`<p>${k} · ${esc(v)}</p>`).join('')}
 function toast(t){clearTimeout(timer);$('toast').textContent=t;$('toast').hidden=false;timer=setTimeout(()=>$('toast').hidden=true,4800)}
 async function api(op,data={}){
@@ -150,7 +150,25 @@ const jobs=arr=>'<div class=grid>'+(arr.map(item).join('')||empty)+'</div>'
 function crm(){let groups=[[],[],[],[]];state.jobs.filter(j=>j.due).forEach(j=>groups[j.due<state.today?1:j.due<=plus(state.today,7)?0:3].push(j));groups[2]=active()
  return groups.map((a,i)=>`<article><h2>${['Próximos 7 dias','Em atraso','Agendamentos ativos','Mais adiante'][i]} · ${a.length}</h2>${a.sort((x,y)=>(x.due||x.day).localeCompare(y.due||y.day)).map(j=>`<div class=list><b>${esc(j.name)}</b> · ${esc(c.services[j.svc].title)}<small>${fmt(j.due||j.day)} · ${i===2?time(j.start):j.notice?'Aviso autorizado':'Sem aviso'}</small>${j.due?`<form class=inline id="return-${j.id}"><label>Alterar retorno<input type=date required name=day min=${state.today} value=${j.due}></label><button>Salvar data</button></form>`:''}</div>`).join('')}</article>`).join('')}
 function company(){return morningPanel()+`<div class=row><h2>Agenda</h2><small>${active().length} reservas · Horário de Brasília</small></div>${daily()}${jobs(active().filter(j=>!dayFilter||j.day===dayFilter))}<details><summary>Histórico e cancelamentos</summary>${jobs(state.jobs.filter(j=>j.status!=='marcado'))}</details>`}
-function settings(){return `<form id=settings class=panel><h2>Expediente da equipe</h2><div class=days>${['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'].map((d,i)=>`<label><input type=checkbox name=week value=${i} ${c.week.includes(i)?'checked':''}> ${d}</label>`).join('')}</div><div class=inline>${field('Abertura','open','time',time(c.open))+field('Fechamento','end','time',time(c.end))}</div><label>Política de remarcação<textarea name=policy maxlength=500 required>${esc(c.policy)}</textarea></label><label><input type=checkbox name=club ${c.club?'checked':''}> Cartão fidelidade</label>${send('Salvar expediente')}</form><article><h2>Catálogo</h2>${c.services.map(x=>`<p>${esc(x.title)} · ${x.minutes} min · ${money(x.price)}</p>`).join('')}<h3>Equipe</h3><p>${crew(c)}</p></article>`}
+function settings(){return `<form id=settings class=panel><h2>Expediente da equipe</h2><div class=days>${['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'].map((d,i)=>`<label><input type=checkbox name=week value=${i} ${c.week.includes(i)?'checked':''}> ${d}</label>`).join('')}</div><div class=inline>${field('Abertura','open','time',time(c.open))+field('Fechamento','end','time',time(c.end))}</div><label>Política de remarcação<textarea name=policy maxlength=500 required>${esc(c.policy)}</textarea></label><label><input type=checkbox name=club ${c.club?'checked':''}> Cartão fidelidade</label>${send('Salvar expediente')}</form><article><h2>Catálogo</h2>${c.services.map(x=>`<p>${esc(x.title)} · ${x.minutes} min · ${money(x.price)}</p>`).join('')}</article>${teamForm()}`}
+function member(i,name='',p={role:'',svcs:c.services.map((_,k)=>k)}){
+ return `<fieldset class=member data-i="${i??''}" data-was="${esc(name)}"><div class=inline><label>Nome<input class=who required maxlength=40 value="${esc(name)}" placeholder="Ex. Ana"></label><label>Função<input class=role required maxlength=40 value="${esc(p.role)}" placeholder="Ex. Manicure"></label></div><small>Serviços que essa pessoa faz</small><div class=days>${c.services.map((s,k)=>`<label><input type=checkbox value=${k} ${p.svcs.includes(k)?'checked':''}> ${esc(s.title)}</label>`).join('')}</div>${btn('Retirar da agenda','memberoff')}</fieldset>`
+}
+function teamForm(){
+ const gone=c.team.map((n,i)=>i).filter(i=>c.people?.[i].off)
+ return `<form id=team class=panel><h2>Equipe</h2><p>Seu plano atende até ${state.teamLimit} ${state.teamLimit===1?'pessoa':'pessoas'}. A cliente só vê quem faz o serviço escolhido.</p><div id=members>${c.team.map((n,i)=>c.people?.[i].off?'':member(i,n,c.people?.[i])).join('')}</div>${btn('+ Adicionar pessoa','memberadd')}${gone.length?`<div id=gone><h3>Fora da agenda</h3><p>O histórico continua guardado.</p>${gone.map(i=>btn('Trazer '+esc(c.team[i])+' de volta','memberback',i)).join('')}</div>`:''}${send('Salvar equipe')}</form>`
+}
+function memberAct(act,id,el){
+ const box=$('members')
+ if(act==='memberoff'){
+  if(box.children.length<2)throw Error('A agenda precisa de ao menos uma pessoa.')
+  el.closest('.member').remove();return
+ }
+ if(box.children.length>=state.teamLimit)throw Error('Seu plano atende até '+state.teamLimit+(state.teamLimit===1?' pessoa':' pessoas')+'. Para aumentar, fale com a Reúna em Suporte.')
+ box.insertAdjacentHTML('beforeend',act==='memberback'?member(id,c.team[id],c.people[id]):member())
+ if(act==='memberback')el.remove()
+ box.lastElementChild.querySelector('.who').focus()
+}
 function clients(){return `<article><h2>Cadastro de clientes</h2><a target=_blank href="/cliente?empresa=${c.slug}">${location.origin}/cliente?empresa=${c.slug}</a></article><div class=grid>${state.clients.map(x=>`<article><h3>${esc(x.name)}</h3>${esc(x.email)}<small>${esc(x.whatsapp||x.phone||"")} ${x.birthday?" · Aniversário "+esc(x.birthday.split("-").reverse().join("/")):""}</small><small>${state.jobs.filter(j=>j.client===x.id&&j.status==='concluído').length} visitas concluídas</small></article>`).join('')}</div>`}
 function customer(){
  let marks=state.jobs.reduce((n,j)=>n+(j.stamp||0),0)
@@ -220,7 +238,7 @@ function book(i,j){
  let d=j?.day||due||plus(state.today,1)
  if(d<state.today)d=state.today
  while(!c.week.includes(new Date(d+'T12:00Z').getUTCDay()))d=plus(d,1)
- $('body').innerHTML=`<article><h2>${j?'Remarcar':'Agendar'} · ${esc(c.services[i].title)}</h2><p>${money(j?.cents==null?c.services[i].price:j.cents/100)}</p><div class=inline><label>Profissional<select id=staff>${c.team.map((x,k)=>c.people&&!c.people[k].svcs.includes(i)?'':`<option value=${k} ${j?.staff===k?'selected':''}>${esc(x)}${c.people?.[k].role?' · '+esc(c.people[k].role):''}</option>`).join('')}</select></label><label>Data<input type=date id=day min=${state.today} max=${plus(state.today,366)} value=${d}></label></div><small>Brasília · ${esc(c.policy)}</small><label><input type=checkbox id=consent ${j?.consent?'checked':''}> Autorizo um aviso nesta área na véspera do próximo retorno. Posso desligar a qualquer momento.</label><h3>Toque para confirmar</h3><div class=slots id=slots></div>${btn('Voltar','refresh')}</article>`
+ $('body').innerHTML=`<article><h2>${j?'Remarcar':'Agendar'} · ${esc(c.services[i].title)}</h2><p>${money(j?.cents==null?c.services[i].price:j.cents/100)}</p><div class=inline><label>Profissional<select id=staff>${c.team.map((x,k)=>c.people&&(c.people[k].off||!c.people[k].svcs.includes(i))?'':`<option value=${k} ${j?.staff===k?'selected':''}>${esc(x)}${c.people?.[k].role?' · '+esc(c.people[k].role):''}</option>`).join('')}</select></label><label>Data<input type=date id=day min=${state.today} max=${plus(state.today,366)} value=${d}></label></div><small>Brasília · ${esc(c.policy)}</small><label><input type=checkbox id=consent ${j?.consent?'checked':''}> Autorizo um aviso nesta área na véspera do próximo retorno. Posso desligar a qualquer momento.</label><h3>Toque para confirmar</h3><div class=slots id=slots></div>${btn('Voltar','refresh')}</article>`
  $('staff').onchange=$('day').onchange=()=>slots().catch(e=>toast(e.message));return slots()
 }
 async function slots(){
@@ -232,6 +250,7 @@ main.onclick=async e=>{
  const el=e.target.closest('[data-act]');if(!el)return
  let {act,id}=el.dataset;id=+id;el.disabled=true
  try{
+ if(act.startsWith('member')){memberAct(act,id,el);return}
  if(act==='walink'){const r=await api('walink');location.assign(r.url);return}
  if(act==='waresume'){await api('waresume',{sender:el.dataset.id});await load();return}
  if(act==='pushTest'){await deviceNotice(false,true);return}
@@ -265,6 +284,15 @@ main.onsubmit=async e=>{
  }
  if(op==='offers'){if(!confirm('Publicar estes links de pagamento para os respectivos planos? Confira os valores no painel Kiwify.'))return;data.values=Array.from({length:6},(_,i)=>data['url'+i])}
  if(op==='contract'){if(data.status==='Ativa'&&!confirm('Você conferiu a contratação e quer liberar a agenda para a empresa e seus clientes?'))return;data.fee=Math.round(+data.fee*100);if(data.status!=='Ativa'&&!confirm('Confirmar alteração e encerrar os acessos desta empresa?'))return}
+ if(op==='team'){
+  const rows=[...f.querySelectorAll('.member')].map(m=>({...(m.dataset.i===''?{}:{i:+m.dataset.i}),name:m.querySelector('.who').value,role:m.querySelector('.role').value,svcs:[...m.querySelectorAll('[type=checkbox]:checked')].map(x=>+x.value)}))
+  const idle=rows.find(x=>!x.svcs.length),orphan=c.services.find((s,k)=>!rows.some(x=>x.svcs.includes(k)))
+  if(idle)throw Error('Marque ao menos um serviço para '+idle.name+'.')
+  if(orphan)throw Error('Ninguém está marcado para '+orphan.title+'.')
+  const out=c.team.filter((n,i)=>!c.people?.[i].off&&!rows.some(x=>x.i===i))
+  if(out.length&&!confirm('Retirar '+out.join(', ')+' da agenda? O histórico continua guardado.'))return
+  data={rows,seen:JSON.stringify([c.team,c.people||null])}
+ }
  if(op==='catalog')data={values:c.services.map((s,i)=>Math.round(+data['p'+i]*100))}
  if(op==='profile'){data.birthday=(data.birthday||'').split('/').reverse().join('-');data.tips=fd.has('tips');data.greeting=fd.has('greeting')}
  if(op==='tips')data.frequency=+data.frequency
@@ -276,7 +304,7 @@ main.onsubmit=async e=>{
  if(op==='create'){if(data.file.size>12500000)throw Error('Arquivo grande.');data.cfg=JSON.parse(await data.file.text());data.cfg=data.cfg.original||data.cfg;delete data.file}
  if(op==='finish'){data.days=+data.days;data.id=+id}
  if(op==='settings'){for(let k of ['open','end']){let [h,m]=data[k].split(':');data[k]=60*h+Number(m)}data.week=fd.getAll('week').map(Number);data.club=fd.has('club')}
- await api(op,data);if(!['entry','settings','ticket','catalog','brand','tips','profile','contract','follow','return'].includes(op))tab=0
+ await api(op,data);if(!['entry','settings','team','ticket','catalog','brand','tips','profile','contract','follow','return'].includes(op))tab=0
  await load();toast(['login','register'].includes(op)?'Acesso confirmado.':'Salvo no banco de dados.')
  }catch(e){toast(e.message)}finally{e.submitter.disabled=false}
 }
