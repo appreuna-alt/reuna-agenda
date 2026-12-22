@@ -1,16 +1,16 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
-import {randomUUID,createHmac} from 'node:crypto'
+import {randomUUID,createHmac,createHash} from 'node:crypto'
 import {Readable} from 'node:stream'
 import {billing} from '../mensalidades.mjs'
 import {payments} from '../pagamentos.mjs'
-function fixture(){
+function fixture(trial){
  const db=new DatabaseSync(':memory:')
  db.exec("CREATE TABLE pedidos(company INTEGER PRIMARY KEY,ref TEXT,contact TEXT,plan INTEGER);INSERT INTO pedidos VALUES(1,'ref1','a@example.org',0),(2,'ref2','b@example.org',1)")
  const one=(q,...a)=>db.prepare(q).get(...a),all=(q,...a)=>db.prepare(q).all(...a),run=(q,...a)=>db.prepare(q).run(...a)
  let time=Date.parse('2026-01-01T12:00Z')
- const options={db,one,all,run,tx:f=>f(),monthly:[69.9,129.9,249.9],now:()=>time}
+ const options={trial,db,one,all,run,tx:f=>f(),monthly:[69.9,129.9,249.9],now:()=>time}
  const recurring=billing(options),token=randomUUID(),api=payments({...options,token,recurring})
  run("INSERT INTO setup_paid VALUES('setup',1,'ativada',0)")
  const send=async(data,bad=false)=>{
@@ -52,4 +52,22 @@ test('Reembolso e contestação não são mensalidade paga nem alteram outra con
   assert.equal(view(),status)
   assert.equal(recurring.view(2).status,'Sem assinatura')
  }
+})
+test('Solo de teste aceita R$ 5,59 uma vez, sem descontar renovações',async()=>{
+ const trial={fingerprint:createHash('sha256').update('ref1|a@example.org').digest('hex'),expires:Date.parse('2026-01-02T12:00Z')}
+ const promo={Commissions:{currency:'BRL',charge_amount:559}}
+ for(const bad of [undefined,{...trial,expires:1},{...trial,fingerprint:'outro'}]){
+  const {send,event,view}=fixture(bad)
+  await send({...event,...promo});assert.equal(view(),'Sem assinatura')
+ }
+ const {send,event,sub,recurring,view}=fixture(trial)
+ await send({...event,...promo,webhook_event_type:'subscription_renewed',order_id:'renew'})
+ assert.equal(view(),'Sem assinatura')
+ await send({...event,...promo});assert.equal(recurring.view(1).amount,559)
+ await send({...event,...promo,webhook_event_type:'subscription_renewed'})
+ const renewal={...event,approved_date:'2026-02-01 09:00',Subscription:{...sub,customer_access:{access_until:'2026-03-01T12:00:00Z'}}}
+ await send({...renewal,...promo,order_id:'discount-again'})
+ assert.equal(recurring.view(1).until,Date.parse('2026-02-01T12:00Z'))
+ await send({...renewal,order_id:'full'})
+ assert.equal(recurring.view(1).amount,6990)
 })

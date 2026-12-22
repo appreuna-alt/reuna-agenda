@@ -11,7 +11,7 @@ function stamp(s,local=false){
  const t=Date.parse(s.replace(' ','T')+(/(Z|[+-]\d\d:?\d\d)$/i.test(s)?'':local?'-03:00':'Z'))
  return Number.isFinite(t)?t:null
 }
-export function billing({db,one,all,run,tx,monthly,now=Date.now}){
+export function billing({db,one,all,run,tx,monthly,trial,now=Date.now}){
  db.exec(`CREATE TABLE IF NOT EXISTS recurring(
  sid TEXT PRIMARY KEY,company INTEGER NOT NULL REFERENCES pedidos(company),status TEXT NOT NULL,
  paid INTEGER,until_ms INTEGER,amount INTEGER,changed INTEGER NOT NULL,oid TEXT NOT NULL);
@@ -52,7 +52,14 @@ export function billing({db,one,all,run,tx,monthly,now=Date.now}){
    const t=changed||now()
    if(status==='Em dia'){
     if(e.order_status!=='paid'||sub.status&&sub.status!=='active'||sub.customer_access?.has_access===false||!end)return record('Conferir período pago')
-    if(amount!==Math.round(monthly[p.plan]*100)||e.Commissions?.currency&&e.Commissions.currency!=='BRL')return record('Conferir valor')
+    // A segunda notificação da mesma cobrança não constitui uma renovação.
+    if(prior?.oid===oid && prior.amount===559 && amount===559 && prior.paid)return record('Cobrança já registrada',0)
+    const firstDiscount=amount===559 && p.plan===0 && !prev && !prior &&
+     ['order_approved','compra_aprovada'].includes(kind) && e.Commissions.currency==='BRL' &&
+     now()<trial?.expires &&
+     (!Array.isArray(sub.charges?.completed)||sub.charges.completed.length<=1) &&
+     createHash('sha256').update(ref+'|'+p.contact).digest('hex')===trial.fingerprint
+    if((!firstDiscount&&amount!==Math.round(monthly[p.plan]*100))||e.Commissions?.currency&&e.Commissions.currency!=='BRL')return record('Conferir valor')
    }
    if(e.order_status==='refunded')status='Reembolsada'
    if(prior){
