@@ -3,14 +3,45 @@ import {createHmac,randomUUID} from 'node:crypto'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
-import {examples} from '../config.mjs'
-import {gmail,queue} from '../correio.mjs'
+import {examples,validate,staffFor,crew,emailError,addressError} from '../config.mjs'
+import {gmail,queue,envelope} from '../correio.mjs'
+import {talk} from '../conversa.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import http from 'node:http'
 import nodemailer from 'nodemailer'
 import {once} from 'node:events'
+test('Briefing recusa e-mail e endereço errados e não repete observações',()=>{
+ for(const e of ['ana@gmail.xom','ana@gmail.con','ana@gmial.com','ana@gmail.co','ana@salao','ana@salao.com.'])assert.ok(emailError(e),e)
+ assert.match(emailError('ana@gmail.xom'),/@gmail\.com\?/)
+ for(const e of ['ana@gmail.com','ana@salao.com.br','ana@salao.beauty','ana@salao.co','teste@example.invalid'])assert.equal(emailError(e),'',e)
+ for(const a of ['Salão','120','Rua Vitória'])assert.ok(addressError(a),a)
+ for(const a of ['','Rua Vitória, 120, Jockey de Itaparica','Avenida Central, s/n, Centro',undefined])assert.equal(addressError(a),'',a)
+ const page=fs.readFileSync(new URL('../Briefing.html',import.meta.url),'utf8')
+ for(const f of [emailError,addressError])assert.ok(page.includes(f.toString()),'A página e o servidor precisam usar a mesma regra')
+ assert.doesNotMatch(page,/c\.notes=\[/)
+ assert.doesNotMatch(page,/onclick="[^"]*\bpart=/,'part no onclick altera o botão, não a etapa')
+})
+test('Ficha da equipe define quem faz cada serviço e preserva empresas antigas',()=>{
+ const old=examples.find(c=>c.team.length>1),two=[old.services[0],{title:'Coloração',price:200,minutes:60,repeat:30}]
+ const c={...old,team:['Ana','Leo'],services:two,people:[{role:'Cabeleireira',svcs:[0,1]},{role:'Barbeiro',svcs:[0]}]}
+ validate(c)
+ assert.deepEqual(staffFor(c,0),[0,1]);assert.deepEqual(staffFor(c,1),[0])
+ assert.deepEqual(staffFor({...c,people:undefined},1),[0,1])
+ for(const people of [[c.people[0]],[c.people[1],c.people[1]],[c.people[0],{role:'x',svcs:[]}],[c.people[0],{role:'x',svcs:[2]}],[c.people[0],{svcs:[0]}],null])assert.throws(()=>validate({...c,people}))
+ assert.equal(crew(c)[0],'Ana (Cabeleireira): Corte, Coloração')
+ assert.match(envelope({ref:'x',plan:1,owner:'Ana',contact:'ana@example.invalid',original:JSON.stringify({...c,photos:[]})}).text,/Leo \(Barbeiro\): Corte/)
+})
+test('WhatsApp simulado só oferece quem faz o serviço',()=>{
+ const base=examples.find(c=>c.team.length>1),c={...base,team:['Ana','Leo','Rui'],services:[base.services[0],{...base.services[0],title:'Barba'},{...base.services[0],title:'Cor'}],people:[{role:'Cabeleireira',svcs:[0,2]},{role:'Barbeiro',svcs:[0,1]},{role:'Barbeiro',svcs:[1]}]}
+ let row
+ const say=(text,action='menu')=>talk({one:()=>row,all:()=>[],run:(_,cid,from,uid,state,until_ms,mode)=>{row={uid,state,until_ms,mode}},today:()=>'2030-01-01'},{cid:1,c,from:'x',text,action,name:'T'})
+ say('1');const ask=say('2')
+ assert.match(ask,/1 · Leo · Barbeiro\n2 · Rui · Barbeiro/);assert.doesNotMatch(ask,/Ana/)
+ say('2');assert.equal(JSON.parse(row.state).staff,2)
+ row=undefined;say('1');assert.match(say('3'),/Para qual dia/);assert.equal(JSON.parse(row.state).staff,0)
+})
 test('Não perde pedidos se o Gmail falhar e retoma sem repetir os aceitos',async()=>{
  const db=new DatabaseSync(':memory:')
  db.exec('CREATE TABLE pedidos(company INTEGER PRIMARY KEY,original TEXT,ref TEXT,plan INTEGER)')
@@ -52,15 +83,20 @@ test('Três planos, envio sem senha e acesso real por sessão após vencimentos,
  t.after(()=>{global.fetch=oldFetch})
  await import('../servidor.mjs')
  if(!server.listening)await once(server,'listening')
- const submit=async b=>new Promise((ok,no)=>{
-   const req=http.request({hostname:'127.0.0.1',port:server.address().port,path:'/api/empresa/pedido',method:'POST',headers:{host:'127.0.0.1:0',origin:'http://127.0.0.1:0','content-type':'application/json'},signal:AbortSignal.timeout(4500)},r=>{
+ const submit=async (b,ip='127.0.0.1')=>new Promise((ok,no)=>{
+   const req=http.request({hostname:'127.0.0.1',port:server.address().port,path:'/api/empresa/pedido',method:'POST',headers:{'x-forwarded-for':ip,host:'127.0.0.1:0',origin:'http://127.0.0.1:0','content-type':'application/json'},signal:AbortSignal.timeout(4500)},r=>{
      let b='';r.on('data',c=>b+=c);r.on('end',()=>ok({status:r.statusCode,...JSON.parse(b)}))
    })
    req.on('error',no);req.end(JSON.stringify(b))
  })
+ const invalid={cfg:{...examples[0],address:'Salão'},owner:'Exemplo',email:'teste@example.invalid',pass:'somente-teste-123',consent:true}
+ assert.equal((await submit(invalid,'192.0.2.1')).status,400)
+ const typo=await submit({...invalid,cfg:examples[0],email:'teste@gmail.xom'},'192.0.2.1')
+ assert.equal(typo.status,400);assert.match(typo.error,/@gmail\.com/)
  for(const [i,id] of ['ARzNoAX','Uvilj9J','9zcRuRJ'].entries()){
   const cfg={...examples[i],team:Array.from({length:[1,2,5][i]},(_,n)=>'Demo '+n)}
   cfg.whatsapp='2799999100'+i
+  if(i===1){cfg.services=[cfg.services[0],{...cfg.services[0],title:'Exclusivo'}];cfg.people=[{role:'Designer',svcs:[0,1]},{role:'Assistente',svcs:[0]}]}
   if(i===0)cfg.logo='data:image/png;base64,iVBORw0KGgoAAA=='
   const body={cfg,waConsent:i!==2,owner:'Exemplo',email:'teste'+i+'@example.invalid',pass:'somente-teste-123',consent:true}
   const result=await submit(body)
@@ -246,6 +282,18 @@ test('Três planos, envio sem senha e acesso real por sessão após vencimentos,
   await event('SAIR');assert.equal(await event('menu'),'')
   await event('VOLTAR')
   assert.ok(waCalls.filter(c=>c.type==='template').length===2)
+ })
+ await t.test('Servidor recusa profissional que não faz o serviço',async()=>{
+  const slug=orders[1].body.cfg.slug,guest=await post('cliente','register',{slug,name:'Equipe',pass:body.pass,email:'equipe@example.invalid'})
+  const {today,cfg}=await post('cliente','state',{},guest.cookie)
+  assert.equal(cfg.people[1].role,'Assistente')
+  const day=Array.from({length:7},(_,i)=>new Date(Date.parse(today+'T12:00Z')+(i+1)*86400000).toISOString().slice(0,10)).find(d=>cfg.week.includes(new Date(d+'T12:00Z').getUTCDay()))
+  const team=(op,svc,staff,extra={})=>post('cliente',op,{day,svc,staff,...extra},guest.cookie)
+  assert.equal((await team('slots',1,1)).code,400)
+  assert.equal((await team('slots',0,1)).code,200)
+  const {options}=await team('slots',1,0)
+  assert.equal((await team('book',1,1,{start:options[0]})).code,400)
+  assert.equal((await team('book',1,0,{start:options[0]})).code,200)
  })
  await t.test('Restaura cópia isolada com dados, fotos, caixa, pagamentos e chaves, sem sessões',async()=>{
   const copies=snapshots(writer,tmp)
