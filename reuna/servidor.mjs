@@ -14,6 +14,7 @@ import {promisify} from 'node:util'
 import {editTeam,staffFor,examples,validate,time,emailError,addressError} from './config.mjs'
 import {fileURLToPath} from 'node:url'
 import {agenda} from './agenda.mjs'
+import {sites,page} from './site.mjs'
 process.umask(0o077)
 process.env.TZ='America/Sao_Paulo'
 const root=fileURLToPath(new URL('.',import.meta.url)),dir=process.env.REUNA_DATA||root+'privado'
@@ -167,7 +168,8 @@ if(sendMail){
 }else console.warn('Reúna: e-mail aguardando configuração. Briefings serão enfileirados.')
 const price=[149,299,499],monthly=[69.9,129.9,249.9]
 
-const onChange=(id,initial=false)=>{gate.sync(id,initial);wa.activate(id);setImmediate(wa.drain)}
+const site=sites({db,one,run,tx,check,today})
+const onChange=(id,initial=false)=>{gate.sync(id,initial);wa.activate(id);setImmediate(wa.drain);setImmediate(()=>site.wake(id))}
 const recurring=billing({db,one,all,run,tx,monthly,onChange})
 const paid=payments({db,one,run,tx,latest,subscribe,price,monthly,awaitingFirst:id=>!!one('SELECT 1 FROM requires_monthly WHERE company=?',id)&&recurring.view(id).status==='Sem assinatura',token:process.env.KIWIFY_WEBHOOK_TOKEN,mail:outbox,recurring,onChange})
 const gate=access({db,one,all,run,tx,latest,subscribe,recurring})
@@ -217,7 +219,7 @@ async function onboard(b,req){
  try{validate(x)}catch{check(false,'Revise as informações do briefing.',400)}
  check(!x.people?.some(p=>p.off),'Revise a equipe.',400)
  check(!addressError(x.address),addressError(x.address),400)
- const cfg={...publicCfg(x),...media(x,x.services.length),...locationFields(x),frequency:0,notes:textValue(x.notes,1200),identity:textValue(x.identity,150),references:textValue(x.references,650)}
+ const cfg={...publicCfg(x),...media(x,x.services.length),...locationFields(x),frequency:0,notes:textValue(x.notes,1200),identity:textValue(x.identity,150),references:textValue(x.references,650),palette:(Array.isArray(x.palette)?x.palette:[]).filter(v=>typeof v==='string'&&/^#[\da-f]{6}$/i.test(v)).slice(0,5)}
  const plan=Math.max(planFor(cfg),[0,1,2].includes(b.plan)?b.plan:0)
  const stored=JSON.stringify(cfg)
  check(Buffer.byteLength(stored)<11000000,'Use imagens menores.',413)
@@ -368,6 +370,15 @@ async function api(req,res,role,op,b){
  let h=await hash(b.pass)
  return tx(()=>{check(session());let cfg=b.cfg;check(Array.isArray(cfg?.services)&&typeof cfg.slug==='string'&&typeof cfg.color==='string');cfg={...cfg,...media(cfg,cfg.services.length),...locationFields(cfg),frequency:0};let id=createCompany(cfg,b.email,h);subscribe(id,'Ativa',tariff(cfg));audit(op,id);return {id}})
  }
+ if((manager||role==='admin')&&['site','sitebuild','siteedit','sitepublish','sitehide'].includes(op)){
+  const target=manager?cid:Number(b.id)
+  // A lista da gestão não traz imagens. A prévia precisa delas.
+  const show=v=>manager?v:{...v,files:site.files(target)}
+  if(op==='site')return show(site.view(target))
+  if(op==='sitebuild'){throttle(req,'site',6);const result=await site.build(target,textValue(b.ask,300));audit(op,target);return show(result)}
+  tx(()=>{if(op==='siteedit')site.edit(target,b);else if(op==='sitepublish')site.publish(target);else site.hide(target);audit(op,target)})
+  return show(site.view(target))
+ }
  return tx(()=>{
  let id=Number.isSafeInteger(b.id)?b.id:0
  if((manager&&['entry','voidentry','device'].includes(op))||(customer&&op==='device')){const result=crm.change(cid,uid,c,op,b);audit(op,id);return result}
@@ -392,6 +403,7 @@ async function api(req,res,role,op,b){
  if(old.status===b.status&&old.status==='Cancelada')run('UPDATE contracts SET reason=?,fee=? WHERE id=?',reason,b.fee,old.id)
  else subscribe(id,b.status,b.fee,reason)
  run('UPDATE companies SET active=? WHERE id=?',Number(b.status==='Ativa'),id)
+ if(b.status==='Ativa')setImmediate(()=>site.wake(id))
  if(b.status!=='Ativa')run('DELETE FROM sessions WHERE uid IN (SELECT id FROM users WHERE company=?)',id)
  audit(op,id);return {ok:true}
  }
@@ -483,11 +495,24 @@ const server=http.createServer(async(req,res)=>{
  if(['/kiwify','/kiwify/mensalidade'].includes(path)&&req.method==='POST')return await paid.handle(req,res)
  if(req.method==='GET'){
  const icons=[192,512].map(n=>({src:'/publico/Icone-'+n+'.png',sizes:n+'x'+n,type:'image/png'}))
- if(['/avisos.js','/gestao.js','/agenda.js'].includes(path)){res.setHeader('Content-Type','text/javascript');return res.end(fs.readFileSync(root+path.slice(1)))}
+ if(['/avisos.js','/gestao.js','/agenda.js','/vitrine.js'].includes(path)){res.setHeader('Content-Type','text/javascript');return res.end(fs.readFileSync(root+path.slice(1)))}
+ const own=path.match(/^\/e\/([a-z0-9-]{1,40})(?:\/(logo|foto\/([0-7])))?$/)
+ if(own){
+  if(own[2]){
+   const [,type,data]=/^data:(image\/(?:png|jpeg));base64,(.+)$/.exec(site.image(own[1],own[3]===undefined?-1:Number(own[3]))||'')||[]
+   check(data,'Imagem não encontrada',404)
+   res.setHeader('Content-Type',type);res.setHeader('Cache-Control','public, max-age='+(own[3]===undefined?300:86400));return res.end(Buffer.from(data,'base64'))
+  }
+  const x=site.open(own[1])
+  check(x,'Página não encontrada',404)
+  if(!x.d){res.writeHead(302,{Location:'/cliente?empresa='+own[1]});return res.end()}
+  res.setHeader('Content-Type','text/html;charset=utf-8');return res.end(page(x.c,x.d,origin))
+ }
  if(path==='/cliente.webmanifest'){
  const slug=new URL(req.url,origin).searchParams.get('empresa')||''
  res.setHeader('Content-Type','application/manifest+json')
- return res.end(JSON.stringify({name:'Reúna Agenda',short_name:'Agenda',start_url:'/cliente?empresa='+encodeURIComponent(slug),scope:'/cliente',display:'standalone',theme_color:'#4455de',icons}))
+ const x=site.open(slug)
+ return res.end(JSON.stringify({name:x?.c?.name||'Reúna Agenda',short_name:x?.c?.name||'Agenda',start_url:'/cliente?empresa='+encodeURIComponent(slug),scope:'/cliente',display:'standalone',theme_color:x?.d?.color||'#4455de',icons}))
  }
  if(path==='/empresa.webmanifest'){res.setHeader('Content-Type','application/manifest+json');return res.end(JSON.stringify({name:'Reúna Empresa',short_name:'Reúna',start_url:'/empresa',scope:'/',display:'standalone',theme_color:'#4455de',icons}))}
  if(path==='/briefing'){res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");res.setHeader('Content-Type','text/html;charset=utf-8');return res.end(fs.readFileSync(root+'Briefing.html','utf8').replace(/<label><input type=checkbox id=waConsent>[^<]+<\/label>/,wa.configured?'$&':'<small>Você receberá a confirmação de acesso por e-mail.</small>'))}
@@ -496,7 +521,7 @@ const server=http.createServer(async(req,res)=>{
  if(path==='/publico/Reuna.svg'){res.setHeader('Content-Type','image/svg+xml');return res.end(fs.readFileSync(root+'Reuna.svg'))}
  let file=({'/privacidade':'privacidade.html','/app.js':'app.js','/app.css':'app.css'})[path]||(path==='/'?'index.html':['/admin','/empresa','/cliente'].includes(path)?'app.html':null)
  check(file,'Página não encontrada',404)
- res.setHeader('Content-Type',({'privacidade.html':'text/html','index.html':'text/html','app.html':'text/html','app.css':'text/css','app.js':'text/javascript'})[file]+';charset=utf-8');return res.end(fs.readFileSync(root+file))
+ res.setHeader('Content-Type',({'privacidade.html':'text/html','index.html':'text/html','app.html':'text/html','app.css':'text/css','app.js':'text/javascript'})[file]+';charset=utf-8');return res.end(path==='/cliente'?site.dress(fs.readFileSync(root+file,'utf8'),new URL(req.url,origin).searchParams.get('empresa')):fs.readFileSync(root+file))
  }
  let match=path.match(/^\/api\/(admin|empresa|cliente)\/([a-z]+)$/)
  check(match&&req.method==='POST'&&req.headers.origin===origin&&req.headers['content-type']==='application/json')
