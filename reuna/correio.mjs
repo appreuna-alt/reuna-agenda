@@ -60,14 +60,15 @@ export function queue(db,send){
      if(job.table==='briefing_mail')await send(envelope(p))
      else {
       const company=db.prepare('SELECT active,slug FROM companies WHERE id=?').get(p.company)
-      if(!company?.active){job.claim.run(Date.now()+3600000,p.company);continue}
-      await send({to:p.contact,subject:'Reúna · Sua agenda foi liberada',text:[
+      const first=!company?.active&&db.prepare("SELECT 1 FROM auto_hold WHERE company=? AND reason='Primeira mensalidade'").get(p.company)
+      if(!company?.active&&!first){job.claim.run(Date.now()+3600000,p.company);continue}
+      await send({to:p.contact,subject:'Reúna · Implantação confirmada · Acesse o painel',text:[
        'Recebemos o pagamento da implantação do plano '+plans[p.plan]+'.',
        'Entre com o e-mail e a senha que cadastrou no briefing.',
        'Painel da empresa → '+site+'/empresa',
        'Confira serviços, equipe, valores e horários antes de compartilhar.',
        'Link para suas clientes → '+site+'/cliente?empresa='+encodeURIComponent(company.slug),
-       'A mensalidade é contratada separadamente no painel. Se já assinou, não pague de novo.',
+       first?'Para abrir a agenda, assine a mensalidade no painel. Se já assinou, não pague de novo.':'Confira sua assinatura no painel.',
        'Em caso de dúvida, responda a este e-mail. Pedido '+p.ref.slice(0,10)
       ].join('\n\n')})
      }

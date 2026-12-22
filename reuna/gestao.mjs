@@ -1,6 +1,6 @@
 import push from 'web-push'
 import fs from 'node:fs'
-export function gestao({db,dir,all,one,run,check,today,plus,clock,tx}){
+export function gestao({db,dir,all,one,run,check,today,plus,clock,tx,inbox}){
  db.exec(`CREATE TABLE IF NOT EXISTS caixa(id INTEGER PRIMARY KEY,company INTEGER NOT NULL REFERENCES companies,day TEXT,kind TEXT,cents INTEGER,method TEXT,label TEXT,client INTEGER,booking INTEGER,voided INTEGER,nonce TEXT,UNIQUE(company,nonce));
  CREATE UNIQUE INDEX IF NOT EXISTS pagamento ON caixa(booking) WHERE voided IS NULL;
  CREATE INDEX IF NOT EXISTS extrato ON caixa(company,day);
@@ -30,24 +30,36 @@ export function gestao({db,dir,all,one,run,check,today,plus,clock,tx}){
  }
  return body
  }
+ const destination=d=>d.role==='cliente'?'/cliente?empresa='+encodeURIComponent(d.slug)+'&avisos=1':'/empresa'
+ async function deliver(d,key,payload){
+  if(!run("INSERT OR IGNORE INTO deliveries VALUES(?,?,'pendente')",d.endpoint,key).changes)return
+  try{
+   await push.sendNotification(JSON.parse(d.sub),JSON.stringify({...payload,url:destination(d)}),{TTL:900,timeout:10000})
+   run("UPDATE deliveries SET status='aceito' WHERE endpoint=? AND day=?",d.endpoint,key)
+  }catch(e){
+   if([404,410].includes(e.statusCode))run('DELETE FROM devices WHERE endpoint=? AND uid=?',d.endpoint,d.uid)
+   if(e.statusCode===429||e.statusCode>=500)run('DELETE FROM deliveries WHERE endpoint=? AND day=?',d.endpoint,key)
+   else run("UPDATE deliveries SET status='falhou' WHERE endpoint=? AND day=?",d.endpoint,key)
+  }
+ }
  let busy=false
  async function morning(){
- if(busy||clock()<420||clock()>=720)return
+ if(busy||clock()<420||clock()>=1200)return
  busy=true
  try{
  const day=today()
  for(const {id,name} of all("SELECT id,json_extract(cfg,'$.name') name FROM companies WHERE active=1")){
  if(!one('SELECT 1 FROM morning WHERE company=? AND day=?',id,day))run('INSERT OR IGNORE INTO morning VALUES(?,?,?)',id,day,summary(id,day))
- for(const d of all("SELECT * FROM devices WHERE company=?",id)){
- if(!run("INSERT OR IGNORE INTO deliveries VALUES(?,?,'pendente')",d.endpoint,day).changes)continue
- try{
- await push.sendNotification(JSON.parse(d.sub),JSON.stringify({title:'Bom dia · '+name,body:one('SELECT body FROM morning WHERE company=? AND day=?',id,day).body.split(', ')[0]+'. Abra seu resumo de caixa e retornos.'}),{TTL:3600,timeout:10000})
- run("UPDATE deliveries SET status='aceito' WHERE endpoint=? AND day=?",d.endpoint,day)
- }catch(e){
- if([404,410].includes(e.statusCode))run('DELETE FROM devices WHERE endpoint=?',d.endpoint)
- if(e.statusCode===429||e.statusCode>=500)run('DELETE FROM deliveries WHERE endpoint=? AND day=?',d.endpoint,day)
- else run("UPDATE deliveries SET status='falhou' WHERE endpoint=? AND day=?",d.endpoint,day)
- }
+ for(const d of all("SELECT d.*,u.role,u.name,u.company AS tenant,c.slug FROM devices d JOIN users u ON d.uid=u.id AND d.company=u.company JOIN companies c ON c.id=d.company WHERE d.company=?",id)){
+  const current=one('SELECT c.cfg FROM devices d JOIN companies c ON c.id=d.company WHERE endpoint=? AND uid=? AND c.active=1',d.endpoint,d.uid)
+  if(!current)continue
+  if(d.role==='empresa'&&clock()<720){
+   await deliver(d,day,{title:'Bom dia · '+name,body:one('SELECT body FROM morning WHERE company=? AND day=?',id,day).body.split(', ')[0]+'. Abra seu resumo de caixa e retornos.',tag:'resumo'})
+  }else if(d.role==='cliente'&&clock()>=540){
+   const cfg=JSON.parse(current.cfg)
+   const items=inbox({id:d.uid,company:id,name:d.name},cfg,day).filter(m=>m.day===day)
+   if(items.length)await deliver(d,day+'-cliente-'+d.uid,{title:name,body:items.some(m=>m.tag.startsWith('retorno-'))?'Está na hora do seu retorno. Escolha seu horário.':'Você tem um novo aviso na sua agenda.',tag:'avisos'})
+  }
  }
  }
  run('DELETE FROM deliveries WHERE day<?',plus(day,-30))
@@ -57,6 +69,14 @@ export function gestao({db,dir,all,one,run,check,today,plus,clock,tx}){
  setInterval(morning,60000).unref()
  setImmediate(morning)
  return {
+ morning,pushKey:keys.publicKey,
+ async testDevice(cid,uid,endpoint){
+  const d=one('SELECT d.*,u.role,c.slug FROM devices d JOIN users u ON u.id=d.uid JOIN companies c ON c.id=d.company WHERE d.company=? AND d.uid=? AND endpoint=? AND c.active=1',cid,uid,endpoint)
+  check(d,'Ative os avisos neste aparelho primeiro.',409)
+  try{await push.sendNotification(JSON.parse(d.sub),JSON.stringify({title:'Reúna',body:'Teste de avisos. Toque para abrir sua agenda.',url:destination(d),tag:'teste'}),{TTL:120,timeout:10000})}
+  catch{check(false,'O serviço de notificações recusou o teste. Reative os avisos.',409)}
+  return {ok:true}
+ },
  state(cid){
  const day=today()
  return {ledger:all('SELECT * FROM caixa WHERE company=? ORDER BY day DESC,id DESC',cid),methods,pushKey:keys.publicKey,summary:summary(cid,day),morning:one('SELECT body FROM morning WHERE company=? AND day=?',cid,day)?.body}
@@ -65,8 +85,9 @@ export function gestao({db,dir,all,one,run,check,today,plus,clock,tx}){
  if(op==='device'){
  const endpoint=String(b.endpoint),url=new URL(endpoint)
  check(url.protocol==='https:'&&!url.port&&!url.username&&!url.password&&/^(fcm\.googleapis\.com|web\.push\.apple\.com|updates\.push\.services\.mozilla\.com|[a-z0-9-]+\.notify\.windows\.com)$/.test(url.hostname),'Navegador sem suporte para estes avisos.',400)
+ check(typeof b.enable==='boolean'&&endpoint.length<2500)
  if(b.enable){
- check(b.keys?.auth&&b.keys?.p256dh)
+ check(/^[a-zA-Z0-9_-]{22}$/.test(b.keys?.auth||'')&&/^[a-zA-Z0-9_-]{87}$/.test(b.keys?.p256dh||''))
  run('INSERT OR REPLACE INTO devices VALUES(?,?,?,?)',endpoint,cid,uid,JSON.stringify({endpoint,keys:{auth:b.keys.auth,p256dh:b.keys.p256dh}}))
  }else run('DELETE FROM devices WHERE endpoint=? AND company=? AND uid=?',endpoint,cid,uid)
  return {ok:true}

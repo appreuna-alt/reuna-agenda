@@ -7,6 +7,7 @@ const field=(label,n,type='text',v='')=>`<label>${label}<input name="${n}" type=
 const email=field('E-mail','email','email'),pass=field('Senha · mínimo de 12 caracteres','pass','password'),empty='<article>Nada por aqui ainda.</article>'
 let state,c,tab=0,timer,editing,registering=false,request=0
 const slug=new URLSearchParams(location.search).get('empresa')
+if(role==='cliente'&&new URLSearchParams(location.search).has('avisos'))tab=2
 $('area').textContent=labels[role]||'Central de acesso'
 function toast(t){clearTimeout(timer);$('toast').textContent=t;$('toast').hidden=false;timer=setTimeout(()=>$('toast').hidden=true,4800)}
 async function api(op,data={}){
@@ -73,7 +74,7 @@ function brand(){
  return `<form id=brand class=panel><h2>Vitrine da empresa</h2>${opt('Endereço público','address',c.address)+opt('Link do Google Maps','maps',c.maps,'url')+opt('WhatsApp comercial','whatsapp',c.whatsapp,'tel')+opt('Telefone comercial','phone',c.phone,'tel')+opt('Cor de destaque','color',c.color,'color')}<label>Substituir logotipo<input name=logo type=file accept="image/jpeg,image/png,image/webp"></label>${c.logo?cb('clearlogo','Remover logotipo',false):''}${gallery(true)}<label>Adicionar fotos do serviço · até 8 no total<input type=file name=photos multiple accept="image/jpeg,image/png,image/webp"></label><label>Serviço das novas fotos<select name=svc>${choice(0)}</select></label>${opt('Título das novas fotos','caption')}<small>Use apenas imagens autorizadas. Importe um serviço por vez. As cópias são otimizadas neste navegador.</small>${send('Salvar vitrine')}</form><form id=catalog class=panel><h2>Tabela de preços</h2><small>O catálogo é compartilhado com todos os clientes desta empresa. Reservas existentes mantêm o preço anterior.</small>${c.services.map((s,i)=>`<label>${esc(s.title)} · ${esc(c.slug)}-${i+1}<input name=p${i} type=number min=0 max=99999 step=.01 value="${s.price}" required></label>`).join('')}${send('Atualizar preços')}</form>`
 }
 function tips(){return `<form method=post class=panel id=tips><h2>Conteúdo semanal</h2><p>Somente para quem autorizou em Conta. O aviso de aniversário é automático no dia escolhido.</p><label>Frequência<select name=frequency>${['Desligado','Terça','Terça e sexta'].map((v,i)=>'<option value='+i+((c.frequency||0)===i?' selected':'')+'>'+v+'</option>').join('')}</select></label>${opt('Dica de terça','tip',c.tip??'Que tal escolher uma referência para a próxima visita? Veja nosso portfólio.')+opt('Dica de sexta','tip2',c.tip2??'Vai mudar o visual? Salve suas inspirações e converse com a nossa equipe.')}<small>Até 220 caracteres por dica. Avisos internos enquanto o servidor local estiver ligado. Sem envio externo.</small>${send('Salvar programação')}</form>`}
-function messages(){return `<article><p>Ative aniversário e dicas em Conta. Os lembretes dependem da sua autorização a cada reserva.</p>${state.messages.map(x=>`<div class=list><small>${fmt(x.day)}</small>${esc(x.body)}${x.svc!=null?btn('Escolher horário','book',x.svc):''}</div>`).join('')||'Sem avisos.'}</article>`}
+function messages(){return `<article><h2>Avisos neste celular</h2><p>Receba um aviso por dia quando houver novidades autorizadas. No iPhone, adicione à Tela de Início e abra pelo ícone. Ativar substitui a conta de avisos deste navegador.</p>${btn('Ativar avisos','pushOn')+btn('Testar aviso','pushTest')+btn('Desativar','pushOff')}</article><article><p>Ative aniversário e dicas em Conta. Os lembretes dependem da sua autorização a cada reserva.</p>${state.messages.map(x=>`<div class=list><small>${fmt(x.day)}</small>${esc(x.body)}${x.svc!=null?btn('Escolher horário','book',x.svc):''}</div>`).join('')||'Sem avisos.'}</article>`}
 function showcase(){
  let last=state.jobs.filter(j=>j.done).sort((a,b)=>b.done.localeCompare(a.done))[0]
  return `<article class=summary>${last?'<p>Última visita · '+fmt(last.done)+' · '+esc(c.services[last.svc].title)+'</p>':''}<small>${esc(c.address||'')}　${esc(c.whatsapp||c.phone||'')}</small>${c.maps?`<a class=btn href="${esc(c.maps)}" target=_blank rel="noopener noreferrer">Abrir Google Maps ↗</a>`:''}</article>`
@@ -106,12 +107,13 @@ function billingBoard(){
 function orders(){
  const orders=state.orders||[]
  return `<section class=orderlist><h2>Briefings recebidos · ${orders.length}</h2>
+ <p>Cópia do banco · ${state.integrations.backup.failed?"Falha na última tentativa · ":""}${state.integrations.backup.last?new Date(state.integrations.backup.last).toLocaleString("pt-BR"):"Aguardando primeira cópia"}</p>
  <p>Gmail · ${esc(state.integrations.email)}<br>Kiwify · ${state.integrations.signed?'Verificação de assinatura configurada':'Aguardando token'}${state.integrations.received?' · Último evento assinado desde o reinício em '+new Date(state.integrations.received).toLocaleString('pt-BR'):''}. Confira na Kiwify qualquer pagamento sem confirmação antes de liberar o acesso manualmente.</p>
  ${state.integrations.unlinked.length?'<p>Pagamentos sem referência de briefing · '+state.integrations.unlinked.map(esc).join(', ')+'</p>':''}<p>Use o mesmo e-mail no briefing e no pagamento.</p>
  ${orders.map(p=>{const co=state.companies.find(x=>x.id===p.company),cfg=co.cfg
  return `<article><em>${esc(p.created.slice(0,10).split('-').reverse().join('/'))} · ${esc(p.ref.slice(0,10))}</em><h2>${esc(p.name)}</h2><p>${esc(p.owner)} · ${esc(p.contact)} · ${esc(cfg.whatsapp||cfg.phone||'')}</p><p>${plans[p.plan]} · Implantação R$ ${setup[p.plan]} · R$ ${fees[p.plan]}/mês</p><p>Implantação · ${esc(p.payment||"Sem confirmação automática")}<br>Briefing para a Reúna · ${esc(p.briefing)}<br>Acesso por e-mail · ${esc(p.welcome)}</p><details><summary>Conferir briefing</summary><p>${esc(cfg.sector)} · ${esc(cfg.team.join(', '))}</p><p>${esc(cfg.notes)}</p>${cfg.services.map(s=>esc(s.title)+' · '+money(s.price)).join('<br>')}<p>${btn('Baixar original com imagens','original',p.company)}</p></details>${contract(co)}</article>`}).join('')||'<p>Nenhum pedido recebido ainda.</p>'}
  <details><summary>Kiwify · Ofertas e links</summary><form method=post id=offers class=offers><p>Cadastre os produtos na Kiwify e use os links públicos. Campos vazios desativam as cobranças. Nenhuma senha ou chave é necessária.</p>
- ${plans.map((n,i)=>`<h3>Reúna ${n}</h3><p>Agenda para até ${[1,4,10][i]} profissional(is) e ${[10,20,30][i]} serviços. Implantação com personalização e uma rodada de ajustes. Mensalidade contratada separadamente após ativação.</p>`+['implantacao','mensalidade'].map((kind,j)=>opt('Reúna '+n+' · '+(j?'Mensalidade de R$ '+fees[i]:'Implantação de R$ '+setup[i]),'url'+(i*2+j),state.offers.find(o=>o.plan===i&&o.kind===kind)?.url||'','url')).join('')).join('')}
+ ${plans.map((n,i)=>`<h3>Reúna ${n}</h3><p>Agenda para até ${[1,4,10][i]} profissional(is) e ${[10,20,30][i]} serviços. Implantação com personalização e uma rodada de ajustes. A primeira mensalidade libera a agenda após a implantação.</p>`+['implantacao','mensalidade'].map((kind,j)=>opt('Reúna '+n+' · '+(j?'Mensalidade de R$ '+fees[i]:'Implantação de R$ '+setup[i]),'url'+(i*2+j),state.offers.find(o=>o.plan===i&&o.kind===kind)?.url||'','url')).join('')).join('')}
  ${send('Salvar links da Kiwify')}</form></details></section>`
 }
 
@@ -165,6 +167,14 @@ function photoOpen(i){
 function paint(){
  if(state.pending&&state.hold){
  const o=state.order
+ if(state.first){
+ main.innerHTML=`<section class=login><em>Implantação paga · Plano ${plans[o.plan]}</em><h1>Ative sua agenda</h1>
+ <p>Falta confirmar a primeira mensalidade de R$ ${fees[o.plan]}. A assinatura se renova todo mês. Assim que a Kiwify confirmar o pagamento, sua agenda abre automaticamente.</p>
+ ${state.checkout?`<p>Use o e-mail ${esc(o.contact)}.</p><a class="btn action" href="${esc(state.checkout)}">Assinar por R$ ${fees[o.plan]}/mês</a>`:'<p>Vamos conferir seu pagamento. Entre em contato com o suporte.</p>'}
+ <p>Já pagou? Atualize a página sem repetir a compra.</p><a href="mailto:appreuna@gmail.com">Falar com a Reúna</a>
+ <div class=row>${btn('Atualizar','refresh')+btn('Sair','logout')}</div></section>`
+ return
+ }
  const why=state.billing.status==='A confirmar'?'O período pago terminou e ainda não recebemos a confirmação da renovação.':state.hold
  main.innerHTML=`<section class=login><em>${esc(state.name)} · ${plans[o.plan]}</em><h1>Agenda pausada</h1>
  <p>${esc(why)}</p><p>Seus dados e reservas estão preservados. O acesso volta automaticamente assim que a Kiwify confirmar a regularização de todas as pendências.</p>
@@ -203,6 +213,7 @@ main.onclick=async e=>{
  const el=e.target.closest('[data-act]');if(!el)return
  let {act,id}=el.dataset;id=+id;el.disabled=true
  try{
+ if(act==='pushTest'){await deviceNotice(false,true);return}
  if(act==='pushOn'||act==='pushOff'){await deviceNotice(act==='pushOn');return}
  if(act==='voidentry'&&!confirm('Estornar este lançamento? Ele continuará no histórico.'))return
  if(act==='original'){const item=await api('briefing',{id});let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(item,null,2)],{type:'application/json'}));a.download='pedido-'+id+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);return}
@@ -249,7 +260,7 @@ main.onsubmit=async e=>{
  }catch(e){toast(e.message)}finally{e.submitter.disabled=false}
 }
 if(role==='cliente')setInterval(async()=>{if(!state)return;try{let m=await api('messages');if(m.some(x=>!state.messages.some(y=>y.tag===x.tag)))toast('Novo aviso em sua conta. Abra Avisos para conferir.');state.messages=m;if($('counter'))$('counter').innerHTML=badge();if(tab===2&&!$('slots'))$('body').innerHTML=messages()}catch{}},60000)
-if(role){registering=role==='cliente'&&!!slug;load().catch(e=>{login();if(e.message!=='Entre para continuar.')toast(e.message)})}else home()
+if(role){registering=role==='cliente'&&!!slug&&tab!==2;load().catch(e=>{login();if(e.message!=='Entre para continuar.')toast(e.message)})}else home()
 
 if(role==='cliente')setInterval(async()=>{
  if(!state||document.hidden||tab===4)return
@@ -266,8 +277,8 @@ if(role==='empresa'){
  const refreshAccess=async()=>{
   if(!state||document.hidden)return
   try{
-   const {active}=await api('availability')
-   if(state&&active===!!state.pending){tab=0;await load()}
+   const {active,hold}=await api('availability')
+   if(state&&(active===!!state.pending||hold!==state.hold)){tab=0;await load()}
   }catch{}
  }
  setInterval(refreshAccess,30000)

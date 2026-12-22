@@ -1,3 +1,4 @@
+import {snapshots} from './backup.mjs'
 import {access} from './acesso.mjs'
 import {billing} from './mensalidades.mjs'
 import {payments,setupStatus} from './pagamentos.mjs'
@@ -136,14 +137,9 @@ if(sendMail){
 }else console.warn('Reúna: e-mail aguardando configuração. Briefings serão enfileirados.')
 const price=[149,299,499],monthly=[69.9,129.9,249.9]
 
-const onChange=id=>gate.sync(id)
-const reactivation={
- reactivation:true,
- fingerprint:'f60089f9b5d83a06df5fc5fdf59fc760bec874a029754b51bba2943fe9848243',
- expires:Date.parse('2026-12-22T23:34:00-03:00')
-}
-const recurring=billing({db,one,all,run,tx,monthly,onChange,trial:reactivation})
-const paid=payments({db,one,run,tx,latest,subscribe,price,monthly,trial:{...reactivation,expires:Date.parse('2026-12-22T23:05:00-03:00')},token:process.env.KIWIFY_WEBHOOK_TOKEN,mail:outbox,recurring,onChange})
+const onChange=(id,initial=false)=>gate.sync(id,initial)
+const recurring=billing({db,one,all,run,tx,monthly,onChange})
+const paid=payments({db,one,run,tx,latest,subscribe,price,monthly,awaitingFirst:id=>!!one('SELECT 1 FROM requires_monthly WHERE company=?',id)&&recurring.view(id).status==='Sem assinatura',token:process.env.KIWIFY_WEBHOOK_TOKEN,mail:outbox,recurring,onChange})
 const gate=access({db,one,all,run,tx,latest,subscribe,recurring})
 gate.sweep(true)
 setInterval(()=>{try{gate.sweep()}catch{console.error('Falha ao conferir vencimentos')}},15000).unref()
@@ -191,6 +187,7 @@ async function onboard(b,req){
  run('UPDATE companies SET active=0 WHERE id=?',cid)
  subscribe(cid,'Pausada',Math.round(monthly[plan]*100),'Em análise')
  run('INSERT INTO pedidos VALUES(?,?,?,?,?,?,?,?)',cid,new Date().toISOString(),owner,email,stored,plan,'privacidade-v1',ref)
+ run('INSERT INTO requires_monthly VALUES(?)',cid)
  const checkout=checkoutURL(plan,'implantacao',ref)
  check(checkout,'Pagamento indisponível. Tente novamente em instantes.',409)
  outbox.add(cid)
@@ -206,7 +203,13 @@ function throttle(req,scope,n){
  attempts.set(k,[...arr,now])
 }
 setInterval(()=>{for(const [k,a] of attempts)if(a.at(-1)<Date.now()-60000)attempts.delete(k)},60000).unref()
-const crm=gestao({db,dir,all,one,run,check,today,plus,clock,tx})
+const crm=gestao({db,dir,all,one,run,check,today,plus,clock,tx,inbox})
+const copies=snapshots(db,dir)
+if(process.env.RENDER){
+ const save=()=>copies.save().catch(()=>console.error('Falha na cópia do banco da Reúna'))
+ setImmediate(save)
+ setInterval(save,900000).unref()
+}
 const port=Number(process.env.PORT||18845),base=process.env.RENDER_EXTERNAL_HOSTNAME||'127.0.0.1:'+port
 const origin=(process.env.RENDER_EXTERNAL_HOSTNAME?'https://':'http://')+base
 async function api(req,res,role,op,b){
@@ -230,7 +233,7 @@ async function api(req,res,role,op,b){
  return login(row.id)
  }
  let u=session();check(u,'Entre para continuar.',401);check(!u.company||u.active||role==='empresa','Empresa pausada.')
- if(op==='availability'&&role==='empresa')return {active:!!u.active}
+ if(op==='availability'&&role==='empresa')return {active:!!u.active,hold:one('SELECT reason FROM auto_hold WHERE company=?',u.company)?.reason}
  if(role==='empresa'&&!u.active&&op!=='password'){
  check(op==='state','Empresa em análise ou pausada.')
  const order=one('SELECT plan,ref,created,contact FROM pedidos WHERE company=?',u.company)
@@ -238,8 +241,10 @@ async function api(req,res,role,op,b){
  if(order&&hold){
   const setup=hold.reason.startsWith('Implantação')
   const billing=recurring.view(u.company)
-  const restart=['Cancelada','Reembolsada','Contestada'].includes(billing.status)
-  return {pending:true,name:u.name,order,hold:hold.reason,billing,
+  const first=hold.reason==='Primeira mensalidade'
+  const review=first&&!!one('SELECT 1 FROM recurring_events WHERE company=? AND review=1',u.company)
+  const restart=(first&&!review)||['Cancelada','Reembolsada','Contestada'].includes(billing.status)
+  return {pending:true,name:u.name,order,hold:hold.reason,billing,first,review,
    checkout:setup?checkoutURL(order.plan,'implantacao',order.ref):restart?checkoutURL(order.plan,'mensalidade',order.ref):'',setup}
  }
  return {pending:true,name:u.name,email:u.email,order,checkout:order&&latest(u.company)?.reason==='Em análise'?checkoutURL(order.plan,'implantacao',order.ref):''}
@@ -247,6 +252,10 @@ async function api(req,res,role,op,b){
  let cid=u.company,uid=u.id,c=cid?JSON.parse(u.cfg):null,customer=role==='cliente',manager=role==='empresa'
  if(customer&&b.tenant)check(b.tenant===c.slug,'Entre na conta deste estabelecimento.',401)
  const audit=(a,id)=>run('INSERT INTO audit(uid,action,ref,at) VALUES(?,?,?,?)',uid,a,id,Date.now())
+ if((customer||manager)&&op==='testpush'){
+  throttle(req,'push',4)
+  return crm.testDevice(cid,uid,String(b.endpoint))
+ }
  if(op==='password'){
  throttle(req,'auth',18)
  let current=one('SELECT hash FROM users WHERE id=?',uid).hash
@@ -277,7 +286,7 @@ async function api(req,res,role,op,b){
  if(!customer)r.tickets=all('SELECT t.*,c.slug FROM tickets t JOIN companies c ON c.id=t.company '+(manager?'WHERE company=? ':'')+'ORDER BY t.id DESC',...(manager?[cid]:[]))
  if(role==='admin'){
  r.orders=all("SELECT p.company,p.owner,p.contact,p.created,p.plan,p.ref,c.slug,json_extract(c.cfg,'$.name') name,c.active FROM pedidos p JOIN companies c ON c.id=p.company ORDER BY p.created DESC")
- r.integrations={email:outbox.status(),signed:paid.configured,received:paid.last(),unlinked:all("SELECT order_id FROM setup_paid WHERE company IS NULL ORDER BY at DESC LIMIT 10").map(x=>x.order_id)}
+ r.integrations={backup:copies.status(),email:outbox.status(),signed:paid.configured,received:paid.last(),unlinked:all("SELECT order_id FROM setup_paid WHERE company IS NULL ORDER BY at DESC LIMIT 10").map(x=>x.order_id)}
  r.billingAlerts=recurring.alerts()
  for(const p of r.orders){
   p.billing=recurring.view(p.company)
@@ -296,7 +305,7 @@ async function api(req,res,role,op,b){
   r.billing.contact=one('SELECT contact FROM pedidos WHERE company=?',cid).contact
   if(r.billing.status==='Sem assinatura'&&one("SELECT 1 FROM setup_paid WHERE company=? AND result='ativada'",cid)&&!one('SELECT 1 FROM recurring_events WHERE company=? AND review=1',cid)) r.monthly=checkoutURL(p.plan,'mensalidade',p.ref)
  }}
- r.cfg=customer?{...publicCfg(c),...media(c,c.services.length),...locationFields(c)}:c; if(customer)r.messages=inbox(u,c)
+ r.cfg=customer?{...publicCfg(c),...media(c,c.services.length),...locationFields(c)}:c; if(customer){r.messages=inbox(u,c);r.pushKey=crm.pushKey}
  r.jobs=all(`SELECT b.*,pr.cents,u.name,v.done,v.stamp,v.due,v.notice FROM bookings b LEFT JOIN prices pr ON pr.booking=b.id JOIN users u ON b.client=u.id LEFT JOIN visits v ON v.booking=b.id WHERE b.company=? ${customer?'AND b.client=?':''} ORDER BY day DESC,start DESC`,...(customer?[cid,uid]:[cid]))
  if(manager)Object.assign(r,crm.state(cid))
  if(manager)r.clients=all("SELECT id,name,email FROM users WHERE role='cliente' AND company=?",cid).map(x=>({...x,...profile(x.id)}))
@@ -309,7 +318,7 @@ async function api(req,res,role,op,b){
  }
  return tx(()=>{
  let id=Number.isSafeInteger(b.id)?b.id:0
- if(manager&&['entry','voidentry','device'].includes(op)){const result=crm.change(cid,uid,c,op,b);audit(op,id);return result}
+ if((manager&&['entry','voidentry','device'].includes(op))||(customer&&op==='device')){const result=crm.change(cid,uid,c,op,b);audit(op,id);return result}
  if(op==='profile'){
  let name=textValue(b.name,70),email=textValue(b.email,150).toLowerCase()
  check(name&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)&&!one('SELECT 1 FROM users WHERE email=? AND role=? AND id!=? AND (role!=? OR company=?)',email,role,uid,'cliente',cid),'Confira o nome e o e-mail, que deve ser único.',400)
@@ -416,6 +425,11 @@ const server=http.createServer(async(req,res)=>{
  if(['/kiwify','/kiwify/mensalidade'].includes(path)&&req.method==='POST')return await paid.handle(req,res)
  if(req.method==='GET'){
  if(path==='/avisos.js'||path==='/gestao.js'){res.setHeader('Content-Type','text/javascript');return res.end(fs.readFileSync(root+path.slice(1)))}
+ if(path==='/cliente.webmanifest'){
+ const slug=new URL(req.url,origin).searchParams.get('empresa')||''
+ res.setHeader('Content-Type','application/manifest+json')
+ return res.end(JSON.stringify({name:'Reúna Agenda',short_name:'Agenda',start_url:'/cliente?empresa='+encodeURIComponent(slug),scope:'/cliente',display:'standalone',theme_color:'#4455de',icons:[{src:'/publico/Favicon.svg',sizes:'any',type:'image/svg+xml'}]}))
+ }
  if(path==='/empresa.webmanifest'){res.setHeader('Content-Type','application/manifest+json');return res.end(JSON.stringify({name:'Reúna Empresa',short_name:'Reúna',start_url:'/empresa',scope:'/',display:'standalone',theme_color:'#4455de',icons:[{src:'/publico/Favicon.svg',sizes:'any',type:'image/svg+xml'}]}))}
  if(path==='/briefing'){res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");res.setHeader('Content-Type','text/html;charset=utf-8');return res.end(fs.readFileSync(root+'Briefing.html'))}
  const landingAssets={'/publico/site.css':['site.css','text/css'],'/publico/Favicon.svg':['Favicon.svg','image/svg+xml'],'/publico/Reuna-branco.svg':['Reuna-branco.svg','image/svg+xml'],...Object.fromEntries(['unhas','Cereja','cabelo2','sobrancelhas1','barbearia1','massagem1','fisio1'].map(n=>['/publico/'+n+'.jpg',[n+'.jpg','image/jpeg']]))}

@@ -10,7 +10,7 @@ export function effectiveSetup(one,company){
 export function setupStatus(one,company){
  return effectiveSetup(one,company)??one('SELECT result FROM setup_paid WHERE company=? ORDER BY rowid DESC LIMIT 1',company)?.result
 }
-export function payments({db,one,run,tx,latest,subscribe,price,monthly,token,mail,trial,recurring,onChange=()=>{}}){
+export function payments({db,one,run,tx,latest,subscribe,price,monthly,token,mail,trial,recurring,awaitingFirst=()=>false,onChange=()=>{}}){
  db.exec(`CREATE TABLE IF NOT EXISTS setup_paid(
  order_id TEXT PRIMARY KEY, company INTEGER REFERENCES pedidos(company), result TEXT NOT NULL, at INTEGER NOT NULL);
  CREATE UNIQUE INDEX IF NOT EXISTS one_activation ON setup_paid(company) WHERE result='ativada';`)
@@ -57,14 +57,16 @@ export function payments({db,one,run,tx,latest,subscribe,price,monthly,token,mai
     else if(!Number.isSafeInteger(amount)||(!discounted&&amount!==price[p.plan]*100)||e.Commissions?.currency&&e.Commissions.currency!=='BRL')result='Verificar valor'
     else if(current?.status!=='Pausada'||!['Em análise','Implantação reembolsada','Implantação contestada'].includes(current.reason)||one('SELECT active FROM companies WHERE id=?',p.company).active)result='Conferir pagamento adicional'
     else {
-     run('UPDATE companies SET active=1 WHERE id=?',p.company)
-     subscribe(p.company,'Ativa',Math.round(monthly[p.plan]*100),'Implantação aprovada na Kiwify')
+     if(!awaitingFirst(p.company)){
+      run('UPDATE companies SET active=1 WHERE id=?',p.company)
+      subscribe(p.company,'Ativa',Math.round(monthly[p.plan]*100),'Implantação aprovada na Kiwify')
+     }
      mail.welcome(p.company)
      result='ativada'
     }
    }
    run('INSERT INTO setup_paid VALUES(?,?,?,?)',id,p?.company??null,result,Date.now())
-   if(result==='ativada')onChange(p.company)
+   if(result==='ativada')onChange(p.company,true)
   })
   setImmediate(mail.drain)
  }

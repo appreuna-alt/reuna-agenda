@@ -1,3 +1,4 @@
+import {snapshots,restore} from '../backup.mjs'
 import {createHmac,randomUUID} from 'node:crypto'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
@@ -71,6 +72,13 @@ test('Três planos, envio sem senha e acesso real por sessão após vencimentos,
  })
  const read=new DatabaseSync(path.join(tmp,'reuna.sqlite'),{readOnly:true})
  t.after(()=>read.close())
+ const post=async(role,op,body,cookie='')=>new Promise((ok,no)=>{
+  const req=http.request({hostname:'127.0.0.1',port:server.address().port,path:'/api/'+role+'/'+op,method:'POST',headers:{host:'127.0.0.1:0',origin:'http://127.0.0.1:0','content-type':'application/json',cookie}},r=>{
+   let v='';r.on('data',d=>v+=d);r.on('end',()=>ok({code:r.statusCode,cookie:r.headers['set-cookie']?.[0].split(';')[0],...JSON.parse(v)}))
+  })
+  req.on('error',no);req.end(JSON.stringify(body))
+ })
+ const submitLogin=(data,op='login',cookie='',role='empresa')=>post(role,op,data,cookie)
  const count=()=>read.prepare('SELECT count(*) n FROM companies WHERE active=1').get().n
  for(const [i,{body,result}] of orders.entries()){
   const approved={webhook_event_type:'order_approved',order_status:'paid',order_id:randomUUID(),TrackingParameters:{sck:result.ref},Customer:{email:body.email},Product:{product_id:'6d9e1fb0-fd01-11f1-848b-51a5152e16dd'},Commissions:{charge_amount:[14900,29900,49900][i],currency:'BRL'}}
@@ -82,6 +90,21 @@ test('Três planos, envio sem senha e acesso real por sessão após vencimentos,
   }
   const responses=await Promise.all([notify(approved),notify(approved)])
   assert.deepEqual(responses,[200,200])
+  assert.equal(count(),i)
+  assert.equal(read.prepare('SELECT reason FROM auto_hold ORDER BY company DESC LIMIT 1').get().reason,'Primeira mensalidade')
+  if(i===0){
+   const login=await submitLogin(body)
+   const pending=await submitLogin({},'state',login.cookie)
+   assert.equal(pending.first,true)
+   assert.equal(pending.checkout,'https://pay.kiwify.com.br/AdBIQSq?sck='+result.ref)
+   assert.equal(pending.jobs,undefined)
+   assert.equal((await submitLogin({slug:body.cfg.slug,name:'Teste',pass:body.pass,email:'client@example.invalid'},'register','','cliente')).code,404)
+  }
+  assert.ok(messages.some(m=>m.to===body.email&&m.text.includes('assine a mensalidade no painel')))
+  const sid=randomUUID(),sub={id:sid,status:'active',customer_access:{access_until:new Date(Date.now()+86400000).toISOString()}}
+  const first={...approved,Product:{product_id:'74c10f00-fd01-11f1-bf84-75c5589e4715'},Commissions:{currency:'BRL',charge_amount:[6990,12990,24990][i]},order_id:randomUUID(),subscription_id:sid,Subscription:sub}
+  Object.assign(orders[i],{first,sid,sub})
+  assert.equal(await notify(first,token,'/kiwify/mensalidade'),200)
   assert.equal(count(),i+1)
   assert.equal(read.prepare("SELECT count(*) n FROM contracts WHERE status='Ativa'").get().n,i+1)
   const welcome=messages.filter(m=>m.to===body.email)
@@ -91,19 +114,12 @@ test('Três planos, envio sem senha e acesso real por sessão após vencimentos,
  }
  assert.equal(read.prepare('SELECT count(*) n FROM welcome_mail WHERE accepted IS NOT NULL').get().n,3)
  const {body,result,approved}=orders[0]
- const post=async(role,op,body,cookie='')=>new Promise((ok,no)=>{
-  const req=http.request({hostname:'127.0.0.1',port:server.address().port,path:'/api/'+role+'/'+op,method:'POST',headers:{host:'127.0.0.1:0',origin:'http://127.0.0.1:0','content-type':'application/json',cookie}},r=>{
-   let v='';r.on('data',d=>v+=d);r.on('end',()=>ok({code:r.statusCode,cookie:r.headers['set-cookie']?.[0].split(';')[0],...JSON.parse(v)}))
-  })
-  req.on('error',no);req.end(JSON.stringify(body))
- })
  const owner=await post('empresa','login',body)
  const client=await post('cliente','register',{slug:body.cfg.slug,name:'Teste',pass:body.pass,email:'client@example.invalid'})
  const state=()=>post('empresa','state',{},owner.cookie)
  assert.ok(owner.cookie&&client.cookie)
  const bill=async event=>assert.equal(await notify(event,token,'/kiwify/mensalidade'),200)
- const sid=randomUUID(),sub={id:sid,status:'active',customer_access:{access_until:new Date(Date.now()+86400000).toISOString()}}
- const first={...approved,Product:{product_id:'74c10f00-fd01-11f1-bf84-75c5589e4715'},Commissions:{currency:'BRL',charge_amount:6990},order_id:randomUUID(),subscription_id:sid,Subscription:sub}
+ const {sid,sub,first}=orders[0]
  await bill(first)
  assert.equal((await state()).billing.status,'Em dia')
  await bill({...first,webhook_event_type:'subscription_canceled',Subscription:{...sub,status:'canceled'}})
@@ -162,6 +178,20 @@ test('Três planos, envio sem senha e acesso real por sessão após vencimentos,
   assert.equal(next.messages.some(m=>m.tag==='retorno-'+id),false)
   assert.equal((await clientCall('cancel',{id:next.jobs.find(j=>j.status==='marcado').id},winner)).code,200)
   assert.equal((await clientCall('state',{},winner)).messages.some(m=>m.tag==='retorno-'+id),false)
+ })
+ await t.test('Restaura cópia isolada com dados, fotos, caixa, pagamentos e chaves, sem sessões',async()=>{
+  const copies=snapshots(writer,tmp)
+  await copies.save()
+  const source=path.join(tmp,'copias',String(copies.status().last)),target=path.join(tmp,'restaurado')
+  await restore(source,target)
+  await assert.rejects(restore(source,target))
+  const restored=new DatabaseSync(path.join(target,'reuna.sqlite'),{readOnly:true})
+  try{
+   for(const table of ['companies','bookings','pedidos','setup_paid','recurring','caixa','visits','users'])
+    assert.deepEqual(restored.prepare('SELECT * FROM '+table+' ORDER BY rowid').all(),read.prepare('SELECT * FROM '+table+' ORDER BY rowid').all())
+   assert.equal(restored.prepare('SELECT count(*) n FROM sessions').get().n,0)
+   assert.deepEqual(fs.readFileSync(path.join(target,'push-keys.json')),fs.readFileSync(path.join(tmp,'push-keys.json')))
+  }finally{restored.close()}
  })
  writer.prepare('UPDATE recurring SET until_ms=? WHERE sid=?').run(Date.now()-1,sid)
  const blocked=await state()

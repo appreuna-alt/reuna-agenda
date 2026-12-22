@@ -1,20 +1,25 @@
-if(location.pathname==='/empresa'){
- const link=document.createElement('link');link.rel='manifest';link.href='/empresa.webmanifest';document.head.append(link)
+if(['/empresa','/cliente'].includes(location.pathname)){
+ const link=document.createElement('link');link.rel='manifest';link.href=location.pathname==='/empresa'?'/empresa.webmanifest':'/cliente.webmanifest?empresa='+encodeURIComponent(new URLSearchParams(location.search).get('empresa')||'');document.head.append(link)
 }
 function morningPanel(){
  return `<article class="morning"><small>HOJE · HORÁRIO DE BRASÍLIA</small><h2>Bom dia, ${esc(c.name)}</h2><p>${esc(state.summary)}</p>
  ${state.morning?'<details><summary>Resumo desta manhã</summary>'+esc(state.morning)+'</details>':''}
- <details><summary>Avisos diários às 7h</summary><p>O aviso mostra o nome da empresa e a quantidade de atendimentos. Abra o painel para consultar os valores. No iPhone, adicione o painel à Tela de Início e abra pelo ícone.</p>${btn('Ativar neste aparelho','pushOn')+btn('Desativar','pushOff')}</details></article>`
+ <details><summary>Avisos diários às 7h</summary><p>Ativar substitui a conta de avisos deste navegador. O aviso mostra o nome da empresa e a quantidade de atendimentos. Abra o painel para consultar os valores. No iPhone, adicione o painel à Tela de Início e abra pelo ícone.</p>${btn('Ativar neste aparelho','pushOn')+btn('Testar aviso','pushTest')+btn('Desativar','pushOff')}</details></article>`
 }
-async function deviceNotice(enable){
+async function deviceNotice(enable,test=false){
  if(!('serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window))throw Error('Abra em um navegador compatível. No iPhone, use o ícone da Tela de Início.')
  if(enable&&await Notification.requestPermission()!=='granted')throw Error('Permita notificações nas configurações do navegador.')
  await navigator.serviceWorker.register('/avisos.js')
  const pm=(await navigator.serviceWorker.ready).pushManager
  let sub=await pm.getSubscription()
  if(enable&&!sub)sub=await pm.subscribe({userVisibleOnly:true,applicationServerKey:Uint8Array.from(atob(state.pushKey.replace(/-/g,'+').replace(/_/g,'/')),ch=>ch.charCodeAt(0))})
+ if(test){
+  if(!sub)throw Error('Ative os avisos neste aparelho primeiro.')
+  await api('testpush',{endpoint:sub.endpoint})
+  return toast('Teste aceito pelo serviço. Confira se chegou ao aparelho.')
+ }
  if(sub){await api('device',{...sub.toJSON(),enable});if(!enable)await sub.unsubscribe()}
- toast(enable?'Avisos das 7h ativados neste aparelho.':'Avisos desativados.')
+ toast(enable?'Avisos ativados neste aparelho.':'Avisos desativados.')
 }
 const reais=n=>money(n/100)
 function clientRecords(){

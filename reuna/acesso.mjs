@@ -3,6 +3,7 @@ import {effectiveSetup} from './pagamentos.mjs'
 export function access({db,one,all,run,tx,latest,subscribe,recurring}){
  db.exec(`CREATE TABLE IF NOT EXISTS auto_hold(
  company INTEGER PRIMARY KEY REFERENCES pedidos(company),contract INTEGER NOT NULL,reason TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS requires_monthly(company INTEGER PRIMARY KEY REFERENCES pedidos(company));
  CREATE INDEX IF NOT EXISTS recurring_expiry ON recurring(until_ms);
  CREATE INDEX IF NOT EXISTS contracts_access ON contracts(company,id);`)
  function reason(id){
@@ -10,11 +11,12 @@ export function access({db,one,all,run,tx,latest,subscribe,recurring}){
   if(!setup)return null
   if(setup!=='ativada')return setup
   const b=recurring.view(id)
+  if(b.status==='Sem assinatura'&&one('SELECT 1 FROM requires_monthly WHERE company=?',id))return 'Primeira mensalidade'
   if(['Sem assinatura','Em dia'].includes(b.status))return null
   if(['Cancelada','Em atraso'].includes(b.status)&&b.until>Date.now())return null
   return 'Mensalidade · '+b.status
  }
- function sync(id){
+ function sync(id,initial=false){
   const c=one('SELECT active FROM companies WHERE id=?',id)
   if(!c)return
   const old=latest(id),why=reason(id),hold=one('SELECT * FROM auto_hold WHERE company=?',id)
@@ -22,8 +24,8 @@ export function access({db,one,all,run,tx,latest,subscribe,recurring}){
   if(hold&&hold.contract!==old.id)run('DELETE FROM auto_hold WHERE company=?',id)
   const automatic=hold?.contract===old.id
   if(why){
-   if(!c.active&&!automatic)return
-   if(!c.active&&hold.reason===why)return
+   if(!c.active&&!automatic&&!initial)return
+   if(!c.active&&automatic&&hold.reason===why)return
    run('UPDATE companies SET active=0 WHERE id=?',id)
    subscribe(id,'Pausada',old.fee,why)
    run('INSERT OR REPLACE INTO auto_hold VALUES(?,?,?)',id,latest(id).id,why)
