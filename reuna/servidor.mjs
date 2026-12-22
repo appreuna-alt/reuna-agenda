@@ -11,7 +11,7 @@ import fs from 'node:fs'
 import {DatabaseSync} from 'node:sqlite'
 import {randomBytes,createHash,timingSafeEqual,scrypt} from 'node:crypto'
 import {promisify} from 'node:util'
-import {examples,validate,time} from './config.mjs'
+import {staffFor,examples,validate,time,emailError,addressError} from './config.mjs'
 import {fileURLToPath} from 'node:url'
 process.umask(0o077)
 process.env.TZ='America/Sao_Paulo'
@@ -137,9 +137,10 @@ function limit(ip){
  check(recent.length<30,'Muitas tentativas. Aguarde um minuto.',429)
  attempts.set(ip,[...recent,now])
 }
-const publicCfg=c=>({name:c.name,color:c.color,slug:c.slug,team:c.team,sector:c.sector,services:c.services.map(({title,price,minutes,repeat})=>({title,price,minutes,repeat})),week:c.week,end:c.end,open:c.open,club:c.club,policy:c.policy})
+const publicCfg=c=>({name:c.name,color:c.color,slug:c.slug,team:c.team,...(c.people?{people:c.people.map(({role,svcs})=>({role,svcs}))}:{}),sector:c.sector,services:c.services.map(({title,price,minutes,repeat})=>({title,price,minutes,repeat})),week:c.week,end:c.end,open:c.open,club:c.club,policy:c.policy})
 function slots(cid,uid,c,svc,staff,day,except=0){
  check(Number.isInteger(svc)&&c.services[svc]&&Number.isInteger(staff)&&c.team[staff]&&typeof day==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(day)&&day>=today()&&day<=plus(today(),366)&&day===plus(day,0),'Data ou serviço inválido.',400)
+ check(staffFor(c,svc).includes(staff),'Essa pessoa não faz esse serviço. Escolha outra.',400)
  if(!c.week.includes(new Date(day+'T12:00:00').getDay()))return []
  let busy=all("SELECT start,end FROM bookings WHERE company=? AND day=? AND status='marcado' AND (client=? OR staff=?) AND id!=?",cid,day,uid,staff,except)
  let len=c.services[svc].minutes,r=[]
@@ -198,9 +199,11 @@ async function onboard(b,req){
  throttle(req,'pedido',5)
  check(b.consent===true,'Confirme que leu o aviso de privacidade e tem autorização sobre as imagens.',400)
  const owner=textValue(b.owner,40),email=textValue(b.email,140).toLowerCase()
- check(owner&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email),'Revise o responsável e o e-mail.',400)
+ check(owner,'Informe o responsável.',400)
+ check(!emailError(email),emailError(email),400)
  const x=b.cfg
  try{validate(x)}catch{check(false,'Revise as informações do briefing.',400)}
+ check(!addressError(x.address),addressError(x.address),400)
  const cfg={...publicCfg(x),...media(x,x.services.length),...locationFields(x),frequency:0,notes:textValue(x.notes,1200),identity:textValue(x.identity,150),references:textValue(x.references,650)}
  const plan=Math.max(planFor(cfg),[0,1,2].includes(b.plan)?b.plan:0)
  const stored=JSON.stringify(cfg)

@@ -1,4 +1,4 @@
-import {time} from './config.mjs'
+import {time,crew} from './config.mjs'
 const plans=['Solo','Equipe','Negócio']
 const site='https://reuna-central.onrender.com'
 export function envelope(p){
@@ -7,7 +7,7 @@ export function envelope(p){
  Pedido:ref,Plano:plan,Pagamento:'Consulte a situação atual no painel da Reúna',Painel:site+'/admin'}
  const c=JSON.parse(p.original)
  Object.assign(msg,{Empresa:c.name,Responsável:p.owner,Contato:p.contact,WhatsApp:c.whatsapp,Telefone:c.phone,Segmento:c.sector,
- Link:c.slug,Endereço:c.address,Mapa:c.maps,Equipe:c.team.join(', '),Dias:c.week.map(d=>['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'][d]).join(', '),
+ Link:c.slug,Endereço:c.address,Mapa:c.maps,Equipe:crew(c).join(' • '),Dias:c.week.map(d=>['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'][d]).join(', '),
  Horários:time(c.open)+' – '+time(c.end),Fidelidade:c.club?'Sim':'Não',Remarcação:c.policy,Cor:c.color,Identidade:c.identity,Referências:c.references,
  Observações:c.notes,Arquivos:(c.logo?'Logo e ':'')+c.photos.length+' foto(s) disponíveis no painel'})
  c.services.forEach((s,i)=>{msg['Serviço '+(i+1)]=s.title+' · '+s.price.toLocaleString('pt-BR',{style:'currency',currency:'BRL'})+' · '+s.minutes+' min · '+(s.repeat?'retorno em '+s.repeat+' dias':'sem retorno programado')})

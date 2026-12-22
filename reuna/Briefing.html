@@ -10,12 +10,12 @@
 #examples select{width:auto;max-width:62%;margin:0;padding:6px 8px;font-size:15px}
 .personal #examples{max-width:920px}
 @media(max-width:480px){.switcher a{padding:12px 9px;font-size:14px}}
-.swatches{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}.swatches button{font-size:14px;padding:8px}#identity{width:100%}label:not([hidden]){display:block;margin:14px 0}[hidden]{display:none!important}#fields #email{margin-top:12px}a{color:#3645bd}.go{display:inline-block;padding:14px 18px;border-radius:12px}#fields #aceite{width:18px}#err{font-weight:500}</style><main><header><a href="/"><img src="/publico/Reuna.svg" width=104 alt="Reúna"></a><em>Estúdio Amaral • piloto</em></header>
+.swatches{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}.swatches button{font-size:14px;padding:8px}#identity{width:100%}label:not([hidden]){display:block;margin:14px 0}[hidden]{display:none!important}#fields #email{margin-top:12px}a{color:#3645bd}.go{display:inline-block;padding:14px 18px;border-radius:12px}#fields #aceite{width:18px}#err{font-weight:500}.person{border:1px solid #dfe1e9;border-radius:12px;padding:14px;margin:0 0 12px}.person legend{font-size:14px;color:#4455DE;padding:0 6px}.person .remove{font-size:14px;padding:8px 12px}.tick{display:inline-block!important;background:#f4f5fa;padding:10px 12px;margin:4px 4px 4px 0!important;border-radius:5px;color:inherit;cursor:pointer}.tick:has(:checked){background:#E5EBFF}#err button{display:block;margin-top:10px}</style><main><header><a href="/"><img src="/publico/Reuna.svg" width=104 alt="Reúna"></a><em>Estúdio Amaral • piloto</em></header>
 <h1>Como funciona sua agenda?</h1><p>Prepare sua prévia personalizada. Este arquivo funciona localmente e gera um briefing para você revisar. Nesta demonstração use apenas exemplos fictícios. Não inclua contatos, histórico de clientes, dados de saúde, senhas ou chaves.</p>
 <select id=sample onchange="if(this.value)fill(examples[this.value-1])"><option value="">Preencher com um exemplo</option></select>
 <form id=brief><article><em>01 • Identidade</em><div class=grid>
 <label>Nome do negócio<input id=name required maxlength=60></label><label>Segmento<input id=sector required maxlength=45 placeholder="Ex. Estética"></label><label>Final do link desejado<input id=slug required placeholder="atelier-lua" maxlength=40></label><label>Cor principal<input type=color id=color value="#205448"></label></div>
-<label>Profissionais por apelido, separados por vírgula<input id=team required placeholder="Ana, Leo"></label>
+<div id=team></div><div id=skills></div>
 </article><article><em>02 • Agenda semanal</em><p id=week></p><div class=grid><label>Abertura<input type=time id=open value="09:00" required></label><label>Fechamento<input type=time id=end value="18:00" required></label></div><small>Expediente comum à equipe. Descreva pausas e exceções no fim para revisão.</small></article>
 <article><em>03 • Catálogo</em><p>Use zero para serviços sem retorno previsto. O intervalo é opcional e pode ser ajustado no atendimento.</p><div id=services></div><button type=button onclick="add()">+ Incluir serviço</button></article>
 <article><em>04 • Experiência</em><label><input type=checkbox id=club> Quero avaliar um cartão de fidelidade</label>
@@ -49,13 +49,35 @@ if(!validText(c.name,60)||!validText(c.sector,45)||!validText(c.slug,40)||!/^([a
 if(!Array.isArray(c.team)||!num(c.team.length,1,10)||!c.team.every(n=>validText(n,40))||new Set(c.team).size!==c.team.length)throw Error('Use de 1 a 10 nomes de agenda distintos.')
 if(!num(c.open,0,1439)||!num(c.end,c.open+15,1440)||!Array.isArray(c.week)||!c.week.length||!c.week.every(x=>num(x,0,6)))throw Error('Confira dias e expediente.')
 if(!Array.isArray(c.services)||!num(c.services.length,1,30)||!c.services.every(x=>validText(x.title,70)&&Number.isFinite(x.price)&&x.price>=0&&x.price<=99999&&num(x.minutes,15,c.end-c.open)&&num(x.repeat,0,365)))throw Error('Use 1 a 30 serviços, com preço válido, ao menos 15 minutos dentro do expediente e retorno entre 0 e 365 dias.')
+if(c.people!==undefined&&(!Array.isArray(c.people)||c.people.length!==c.team.length||!c.people.every(p=>p&&typeof p.role==='string'&&p.role.length<=40&&Array.isArray(p.svcs)&&p.svcs.length&&p.svcs.every(i=>num(i,0,c.services.length-1))&&new Set(p.svcs).size===p.svcs.length)||!c.services.every((s,i)=>c.people.some(p=>p.svcs.includes(i)))))throw Error('Cada pessoa precisa fazer ao menos um serviço, e cada serviço precisa de ao menos uma pessoa.')
 return c}
+function emailError(v){
+ const m=/^[^\s@]+@([^\s@]+)\.([^\s@.]+)$/.exec(String(v).trim().toLowerCase())
+ if(!m)return 'Confira o e-mail. Ex. nome@gmail.com'
+ const [,host,end]=m,brand={gmial:'gmail',gmai:'gmail',gmal:'gmail',gnail:'gmail',hotmial:'hotmail',hotmal:'hotmail',outlok:'outlook'}[host]||host
+ const fixed=['xom','con','cim','vom','cmo','ocm','cpm','comm','coom'].includes(end)||brand==='gmail'?'com':end
+ return brand===host&&fixed===end?'':'Confira o final do e-mail. Você quis dizer @'+brand+'.'+fixed+'?'
+}
+function addressError(v){
+ v=String(v||'').trim()
+ return !v||v.length>=8&&/\p{L}{3}/u.test(v)&&/\d|\bs\/n/i.test(v)?'':'Informe rua, número e bairro, ou deixe em branco. Sem número, escreva s/n.'
+}
 const time=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')
 $('week').innerHTML=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'].map((n,i)=>'<label style="display:inline-block;margin-right:12px"><input type=checkbox value="'+i+'" '+(i&&i<6?'checked':'')+'> '+n+'</label>').join('')
 function add(x={title:'',price:'',minutes:60,repeat:0}){let box=document.createElement('div');box.innerHTML='<hr><div class=grid>'+['Serviço','Preço em R$','Duração em minutos','Retorno em dias'].map((n,i)=>'<label>'+n+'<input required '+(i?'type=number min=0 step='+(i==1?'0.01':'1'):'maxlength=70')+' value="'+esc([x.title,x.price,x.minutes,x.repeat][i])+'"></label>').join('')+'</div><label>Fotos deste serviço<input type=file multiple accept="image/jpeg,image/png,image/webp"></label><button type=button onclick="this.parentNode.remove()">Remover</button>';$('services').append(box)}
-function fill(c){$('identity').selectedIndex=4;for(let k of ['name','sector','color','slug','notes','policy'])$(k).value=c[k];$('team').value=c.team.join(', ');$('club').checked=c.club;for(let k of ['open','end'])$(k).value=time(c[k]);document.querySelectorAll('#week input').forEach(x=>x.checked=c.week.includes(+x.value));$('services').innerHTML='';c.services.forEach(add)}
-examples.forEach((c,i)=>$('sample').add(new Option(c.sector,i+1)));add()
-function read(){let c={};for(let k of ['name','sector','color','slug','notes','policy'])c[k]=$(k).value.trim();c.team=$('team').value.split(',').map(x=>x.trim());c.club=$('club').checked;for(let k of ['open','end']){let [h,m]=$(k).value.split(':');c[k]=60*h+Number(m)}c.week=Array.from(document.querySelectorAll('#week input:checked'),x=>+x.value);c.services=Array.from($('services').children,row=>{let [title,p,m,r]=Array.from(row.querySelectorAll('input'),x=>x.value);return {title,price:+p,minutes:+m,repeat:+r}});return validate(c)}
+function person(name='',role=''){
+ const box=document.createElement('fieldset');box.className='person';box.off=new Set()
+ box.innerHTML='<legend></legend><label>Nome<input class=who required maxlength=40 placeholder="Ex. Ana" autocomplete=off></label><label>Função<input class=role maxlength=40 placeholder="Ex. Manicure" autocomplete=off></label><button type=button class=remove>Remover pessoa</button>'
+ box.querySelector('.who').value=name;box.querySelector('.role').value=role
+ box.querySelector('.remove').onclick=()=>{box.remove();crewLabels()}
+ $('team').append(box);crewLabels();return box
+}
+const crewRows=()=>[...document.querySelectorAll('.person')].filter(b=>b.querySelector('.who'))
+const who=b=>b.querySelector('.who').value.trim()
+function crewLabels(){const list=crewRows();list.forEach((b,i)=>{b.querySelector('legend').textContent='Pessoa '+(i+1);b.querySelector('.remove').hidden=list.length<2})}
+function fill(c){$('identity').selectedIndex=4;for(let k of ['name','sector','color','slug','notes','policy'])$(k).value=c[k];$('team').replaceChildren();c.team.forEach((n,i)=>person(n,c.people?.[i]?.role));$('club').checked=c.club;for(let k of ['open','end'])$(k).value=time(c[k]);document.querySelectorAll('#week input').forEach(x=>x.checked=c.week.includes(+x.value));$('services').innerHTML='';c.services.forEach(add)}
+examples.forEach((c,i)=>$('sample').add(new Option(c.sector,i+1)));add();person()
+function read(){let c={};for(let k of ['name','sector','color','slug','notes','policy'])c[k]=$(k).value.trim();c.team=crewRows().map(who);c.club=$('club').checked;for(let k of ['open','end']){let [h,m]=$(k).value.split(':');c[k]=60*h+Number(m)}c.week=Array.from(document.querySelectorAll('#week input:checked'),x=>+x.value);c.services=Array.from($('services').children,row=>{let [title,p,m,r]=Array.from(row.querySelectorAll('input'),x=>x.value);return {title,price:+p,minutes:+m,repeat:+r}});c.people=crewRows().map(b=>({role:b.querySelector('.role').value.trim(),svcs:[...$('services').children].flatMap((row,i)=>crewRows().length>1&&b.off.has(row)?[]:[i])}));return validate(c)}
 async function picture(file,logo=false){
  if(!file?.size)return ''
  if(!['image/jpeg','image/webp','image/png'].includes(file.type)||file.size>16000000)throw Error('Use JPG, PNG ou WebP de até 16 MB.')
@@ -69,7 +91,7 @@ async function picture(file,logo=false){
 }
 
 $('brief').onsubmit=async e=>{e.preventDefault();$('done').textContent=$('err').textContent='';try{let c=read();for(let k of ['maps','address','whatsapp','phone'])c[k]=$(k).value.trim()
- c.logo=await picture($('logo').files[0],true);c.identity=$('identity').value;c.references=$('references').value;c.palette=[...new Set([c.color,...suggested])];c.notes=[c.identity,c.references,c.notes].filter(Boolean).join(' • ').slice(0,1200)
+ c.logo=await picture($('logo').files[0],true);c.identity=$('identity').value;c.references=$('references').value;c.palette=[...new Set([c.color,...suggested])];
  c.photos=[];let cover=await picture($('cover').files[0]);if(cover)c.photos.push({svc:0,src:cover,caption:'@capa'})
  for(let [i,input] of [...document.querySelectorAll('#services input[type=file]')].entries())for(let file of input.files){if(c.photos.length>=8)throw Error('Máximo de oito imagens.');c.photos.push({svc:i,caption:c.services[i].title,src:await picture(file)})}
  const pass=$('senha').value
@@ -90,10 +112,12 @@ $('brief').onsubmit=async e=>{e.preventDefault();$('done').textContent=$('err').
  location.assign(b.checkout)
  }catch(e){$('err').textContent=e.message}}
 const query=new URLSearchParams(location.search)
-const chosenPlan=[1,2].includes(Number(query.get('plano')))?Number(query.get('plano')):0
+const planAsked=['0','1','2'].includes(query.get('plano'))
+let chosenPlan=planAsked?Number(query.get('plano')):0,aloneOk=false
+const planNames=['Solo','Equipe','Negócio'],planSize=[1,4,10],setupPrice=[149,299,499],monthPrice=['69,90','129,90','249,90']
 let reg=false,starting=true
 const form=$('brief'),sample=$('sample'),controls={}
-for(let k of ['name','sector','slug','color','logo','team','week','open','end','services','club','policy','address','maps','whatsapp','phone','notes','identity','references','cover','err','done'])controls[k]=$(k)
+for(let k of ['name','sector','slug','color','logo','team','skills','week','open','end','services','club','policy','address','maps','whatsapp','phone','notes','identity','references','cover','err','done'])controls[k]=$(k)
 if(starting){
  for(const [id,type,len,placeholder] of [['owner','text',40,'Ex. Ana Lima'],['email','email',140,'Ex. ana@example.invalid']]){
  const input=document.createElement('input')
@@ -114,7 +138,6 @@ $('responses').append($('err'),$('done'))
 $('name').placeholder='Ex. Casa Aurora'
 $('sector').placeholder='Ex. Cabeleireiro'
 $('slug').pattern='[a-z0-9]+(-[a-z0-9]+)*'
-$('team').placeholder='Ex. Ana, Luiza'
 $('policy').placeholder='Ex. Remarcações até 24h antes do horário.'
 let suggested=[],sampled=null
 function hexChannels(xs){return '#'+xs.map(x=>Math.round(x).toString(16).padStart(2,'0')).join('')}
@@ -147,34 +170,67 @@ const steps=[
 ['color','Qual cor combina com o seu espaço?','Toque em uma amostra ou na faixa de cor para ajustar. Você pode deixar uma sugestão provisória.'],
 ['references','Como você imagina sua marca?','Opcional. Cole um link para o manual ou referências e conte quais estilos e cores você quer usar ou evitar.'],
 ['cover','Tem uma foto do seu espaço?','Opcional. Escolha uma foto horizontal para a capa. As fotos de cada serviço entram mais adiante.'],
-['team','Quem atende na sua agenda?','Informe até dez nomes diferentes, separados por vírgulas. Se trabalha só, basta o seu nome.'],
+['team','Quem atende na sua agenda?',''],
 ['week','Em quais dias vocês atendem?','Toque nos dias que deseja incluir ou retirar.'],
 ['open','A que horas começa o atendimento?','O horário será aplicado a todos os dias selecionados.'],
 ['end','E a que horas termina?','O último serviço deve terminar até esse horário.'],
 ['services','Quais serviços você oferece?','Vamos cadastrar um serviço de cada vez.'],
+['skills','Quem faz cada serviço?','Desmarque o que a pessoa não faz. Na hora de marcar, a cliente só verá quem atende o serviço escolhido.'],
 ['club','Quer oferecer um cartão fidelidade?','A cada atendimento concluído, a pessoa recebe um selo.'],
 ['policy','Como funcionam as remarcações?','Escreva a regra de cancelamento e remarcação que seus clientes vão ler.'],
-['address','Onde você atende?','Opcional. Informe somente o endereço que pode aparecer na agenda.'],
+['address','Onde você atende?','Opcional. Informe rua, número e bairro que podem aparecer na agenda. Se atende em domicílio, deixe em branco.'],
 ['maps','Qual é o link do Google Maps?','Opcional. No Maps, escolha Compartilhar e copie o link do local.'],
 ['whatsapp','Qual é o WhatsApp comercial?','Opcional. Use o número da empresa com DDD.'],
 ['phone','Há outro telefone de contato?','Opcional. Deixe em branco se usa só WhatsApp.'],
 ['notes','Mais algum detalhe importante?','Opcional. Conte sobre pausas, horários especiais, serviços por profissional ou referências visuais.'],
 ['review','Tudo certo por aqui?','Confira os dados da sua agenda. Toque em uma resposta para editar. O plano mínimo depende do tamanho da equipe e do catálogo.']
 ]
-const labels=['Nome','Segmento','Link','Identidade','Logotipo','Cor','Referências','Capa','Equipe','Dias','Abertura','Fechamento','Serviços','Fidelidade','Política','Endereço','Maps','WhatsApp','Telefone','Observações']
+const labels=['Nome','Segmento','Link','Identidade','Logotipo','Cor','Referências','Capa','Equipe','Dias','Abertura','Fechamento','Serviços','Quem faz o quê','Fidelidade','Política','Endereço','Maps','WhatsApp','Telefone','Observações']
 if(starting){
  steps.splice(1,0,['owner','Quem é responsável pelo negócio?','Informe o nome da pessoa que vai acompanhar a criação da agenda.'],['email','Qual é o e-mail de contato?','Este será seu login na Reúna. Use um e-mail que você acompanha.'])
 }
 async function begin(){
  const data={name:$('name').value.trim(),owner:$('owner').value.trim(),email:$('email').value.trim(),plan:0}
  reg=true
-  $('team').value=data.owner
+  if(crewRows().length===1&&!who(crewRows()[0]))crewRows()[0].querySelector('.who').value=data.owner
  starting=false
  steps.splice(1,2)
  pos=1
 }
 const saveFile=form.onsubmit
 let pos=0,part=0,idx=0,editingReview=false,urls=[]
+const at=k=>steps.findIndex(s=>s[0]===k)
+// Solo não pergunta a equipe: usa a responsável, que pode ser trocada na revisão.
+const skip=k=>k==='skills'?crewRows().length<2:k==='team'&&planAsked&&chosenPlan===0&&crewRows().length<2
+const svcName=r=>r.querySelector('input').value.trim()||'Serviço'
+function planSwitch(text,plan){
+ $('err').textContent=text
+ const b=document.createElement('button');b.type='button';b.textContent='Mudar para o plano '+planNames[plan]+' · R$ '+setupPrice[plan]+' + R$ '+monthPrice[plan]+'/mês'
+ b.onclick=()=>{chosenPlan=plan;show(false)};$('err').append(b)
+}
+function morePeople(){
+ const n=crewRows().length
+ if(n>=10){$('err').textContent='O plano Negócio atende até 10 pessoas. Para uma equipe maior, fale com a Reúna.';return}
+ if(planAsked&&n>=planSize[chosenPlan])return planSwitch('O plano '+planNames[chosenPlan]+' é para '+(chosenPlan?'até '+planSize[chosenPlan]+' pessoas':'uma pessoa')+'.',chosenPlan+1)
+ $('err').textContent='';person().querySelector('.who').focus()
+}
+// Dentro de onclick no HTML, "part" é uma propriedade do próprio botão. Por isso estas ações ficam em funções.
+function moreService(){if(valid()){add();idx=rows().length-1;part=0;show()}}
+function dropService(){if(confirm('Remover este serviço?')){rows()[idx].remove();part=0;show()}}
+function paintSkills(){
+ $('skills').replaceChildren(...crewRows().map(b=>{
+  const box=document.createElement('fieldset');box.className='person'
+  const role=b.querySelector('.role').value.trim()
+  box.innerHTML='<legend>'+esc(who(b)+(role?' · '+role:''))+'</legend>'
+  rows().forEach(row=>{
+   const l=document.createElement('label'),i=document.createElement('input');l.className='tick';i.type='checkbox';i.checked=!b.off.has(row)
+   i.onchange=()=>{i.checked?b.off.delete(row):b.off.add(row)};l.append(i,' '+svcName(row));box.append(l)
+  })
+  return box
+ }))
+}
+const crewText=()=>crewRows().map(b=>who(b)+(b.querySelector('.role').value.trim()?' ('+b.querySelector('.role').value.trim()+')':'')).join(', ')
+const skillText=()=>crewRows().map(b=>who(b)+': '+(rows().filter(r=>!b.off.has(r)).map(svcName).join(', ')||'nenhum')).join(' / ')
 function rows(){return [...$('services').children]}
 function preview(input){
  let box=$('preview')
@@ -188,17 +244,18 @@ function show(focus=true){
  fields.replaceChildren()
  $('err').textContent=$('done').textContent=''
  let [k,title,hint]=steps[pos],x=controls[k]
- $('group').textContent=starting?'Sua empresa':['Identidade','Equipe e horários','Catálogo','Experiência','Contato','Revisão'][pos<8?0:pos<12?1:pos===12?2:pos<15?3:pos<20?4:5]
- const number=pos+1+(reg&&pos>0?2:0),total=steps.length+(reg?2:0)
+ $('group').textContent=starting?'Sua empresa':['Identidade','Equipe e horários','Catálogo','Experiência','Contato','Revisão'][pos<at('team')?0:pos<at('services')?1:pos<at('club')?2:pos<at('address')?3:pos<at('review')?4:5]
+ const seen=steps.filter((s,i)=>i===pos||!skip(s[0])),number=seen.indexOf(steps[pos])+1+(reg&&pos>0?2:0),total=seen.length+(reg?2:0)
  $('count').textContent=number+' de '+total
  $('progress').style.width=number/total*100+'%'
  $('prev').disabled=pos===0&&!editingReview
  $('next').textContent=k==='review'?(reg?'Enviar briefing e ir ao pagamento':'Baixar briefing'):editingReview&&k!=='services'?'Voltar à revisão':'Continuar'
  if(k==='review'){
- if(reg){const sampleLead={},size=$('team').value.split(',').length,n=rows().length;let plan=Math.max(chosenPlan,size>4||n>20?2:size>1||n>10?1:0);hint+=' Plano '+['Solo','Equipe','Negócio'][plan]+' · R$ '+[149,299,499][plan]+' de implantação e R$ '+['69,90','129,90','249,90'][plan]+'/mês para ativar a agenda. Sem frete. Ao enviar, sua conta será criada e você seguirá para a Kiwify. Use o mesmo e-mail no pagamento para identificar seu pedido. Depois de pagar a implantação, assine o plano no painel da empresa. A primeira mensalidade libera a agenda. A cobrança se renova todo mês.'}
+ if(reg){const size=crewRows().length,n=rows().length;let plan=Math.max(chosenPlan,size>4||n>20?2:size>1||n>10?1:0);hint+=' Plano '+planNames[plan]+' · R$ '+setupPrice[plan]+' de implantação e R$ '+monthPrice[plan]+'/mês para ativar a agenda. Sem frete. Ao enviar, sua conta será criada e você seguirá para a Kiwify. Use o mesmo e-mail no pagamento para identificar seu pedido. Depois de pagar a implantação, assine o plano no painel da empresa. A primeira mensalidade libera a agenda. A cobrança se renova todo mês.'}
 
  steps.slice(0,-1).forEach(([key],i)=>{
- let t=controls[key],value=key==='services'?rows().map(r=>{let [a,b,m,d,p]=r.querySelectorAll('input');return a.value+' · R$ '+b.value+' · '+m.value+' min · '+d.value+' dias · '+p.files.length+' fotos'}).join(' / '):key==='week'?[...t.querySelectorAll(':checked')].map(v=>v.parentNode.innerText.trim()).join(', '):key==='club'?t.checked?'Sim':'Não':['logo','cover'].includes(key)?t.files[0]?.name:t.value
+ if(key==='skills'&&skip(key))return
+ let t=controls[key],value=key==='team'?crewText():key==='skills'?skillText():key==='services'?rows().map(r=>{let [a,b,m,d,p]=r.querySelectorAll('input');return a.value+' · R$ '+b.value+' · '+m.value+' min · '+d.value+' dias · '+p.files.length+' fotos'}).join(' / '):key==='week'?[...t.querySelectorAll(':checked')].map(v=>v.parentNode.innerText.trim()).join(', '):key==='club'?t.checked?'Sim':'Não':['logo','cover'].includes(key)?t.files[0]?.name:t.value
  let b=document.createElement('button');b.type='button';b.className='answer';b.innerHTML='<small>'+labels[i]+'</small>'+esc(value||'Não informado');b.onclick=()=>{editingReview=true;pos=i;part=idx=0;show()};fields.append(b)
  })
  fields.insertAdjacentHTML('beforeend','<h2>Acesso da empresa</h2><p>Responsável e e-mail de acesso</p>')
@@ -216,11 +273,15 @@ function show(focus=true){
  hint=['Ex. Banho de gel, design de sobrancelhas ou corte.','Informe o preço em reais.','Em minutos, incluindo o tempo de preparação.','Em dias. Use zero para serviços sem retorno previsto.','Opcional. Até oito fotos ao todo, incluindo a capa.'][part]
  $('group').textContent='Serviço '+(idx+1)+' de '+rows().length+' · '+(part+1)+'/5'
  x=inputs[part]
- if(part===4&&idx===rows().length-1&&rows().length<30)fields.insertAdjacentHTML('beforeend','<button type=button onclick="if(valid()){add();idx++;part=0;show()}">+ Outro serviço</button>')
- if(rows().length>1)fields.insertAdjacentHTML('beforeend','<button type=button onclick="if(confirm(\'Remover este serviço?\')){rows()[idx].remove();part=0;show()}">Remover este serviço</button>')
+ if(part===4&&idx===rows().length-1&&rows().length<30)fields.insertAdjacentHTML('beforeend','<button type=button onclick="moreService()">+ Outro serviço</button>')
+ if(rows().length>1)fields.insertAdjacentHTML('beforeend','<button type=button onclick="dropService()">Remover este serviço</button>')
  }else{
  if(k==='club'){let label=document.createElement('label');label.className='club';label.append(x,' Ativar fidelidade');fields.append(label)}
  else fields.append(x)
+ if(k==='team'){
+ hint=planAsked&&chosenPlan?'Cadastre cada pessoa com nome e função. O plano '+planNames[chosenPlan]+' atende até '+planSize[chosenPlan]+' pessoas.':'Cadastre cada pessoa com nome e função. Se trabalha só, basta o seu nome.'
+ const b=document.createElement('button');b.type='button';b.textContent='+ Adicionar pessoa';b.onclick=morePeople;fields.append(b)
+ }else if(k==='skills')paintSkills()
  if(k==='color'&&suggested.length){
  hint='Estas cores vieram da sua logo. Escolha uma ou ajuste a cor acima.'
  fields.insertAdjacentHTML('beforeend',swatches(suggested))
@@ -240,7 +301,22 @@ function valid(){
  if(x?.reportValidity&&!x.reportValidity())return false
  if(x?.required&&!x.value.trim())return fail('Preencha esta resposta para continuar.')
  let minutes=k=>{let [h,m]=$(k).value.split(':');return h*60+Number(m)}
- if(k==='team'){let names=x.value.split(',').map(v=>v.trim());if(names.length>10||names.some(n=>!n||n.length>40)||new Set(names).size!==names.length)return fail('Confira os nomes da equipe. Use até dez nomes diferentes.')}
+ if(k==='team'){
+  const list=crewRows(),names=list.map(b=>who(b).toLowerCase())
+  for(const b of list){
+   if(!who(b)){b.querySelector('.who').focus();return fail('Preencha o nome de cada pessoa.')}
+   if(list.length>1&&!b.querySelector('.role').value.trim()){b.querySelector('.role').focus();return fail('Informe a função de '+who(b)+'.')}
+  }
+  if(new Set(names).size!==names.length)return fail('Há nomes repetidos. Use um sobrenome ou apelido para diferenciar.')
+  if(planAsked&&chosenPlan&&list.length===1&&!aloneOk){aloneOk=true;planSwitch('Você escolheu o plano '+planNames[chosenPlan]+', mas informou só uma pessoa. Adicione as outras, mude de plano ou toque em Continuar para seguir assim.',0);return false}
+ }
+ if(k==='skills'){
+  const idle=crewRows().find(b=>rows().every(r=>b.off.has(r))),orphan=rows().find(r=>crewRows().every(b=>b.off.has(r)))
+  if(idle)return fail('Marque ao menos um serviço para '+who(idle)+'.')
+  if(orphan)return fail('Ninguém está marcado para '+svcName(orphan)+'.')
+ }
+ if(k==='email'&&emailError(x.value))return fail(emailError(x.value))
+ if(k==='address'&&addressError(x.value))return fail(addressError(x.value))
  if(k==='week'&&!x.querySelector(':checked'))return fail('Escolha ao menos um dia.')
  if(k==='end'&&minutes('end')-minutes('open')<15)return fail('O expediente precisa ter pelo menos 15 minutos.')
  if(k==='services'&&(part===1&&+x.value>99999||part===2&&(+x.value<15||+x.value>minutes('end')-minutes('open'))||part===3&&+x.value>365))return fail('Confira o valor. Use até R$ 99.999, duração de 15 minutos até o expediente completo e retorno de até 365 dias.')
@@ -249,7 +325,7 @@ function valid(){
  if(k==='services'&&part===4&&rows().reduce((n,r)=>n+r.querySelector('[type=file]').files.length,0)+$('cover').files.length>8)return fail('Escolha no máximo oito imagens contando a capa.')
  return true
 }
-$('prev').onclick=()=>{if(pos===12&&(part||idx)){if(part)part--;else{idx--;part=4}}else if(editingReview){pos=20;editingReview=false}else{pos--;if(pos===12){part=4;idx=rows().length-1}}show()}
+$('prev').onclick=()=>{const cat=at('services');if(pos===cat&&(part||idx)){if(part)part--;else{idx--;part=4}}else if(editingReview){pos=at('review');editingReview=false}else{do pos--;while(skip(steps[pos][0]));if(pos===cat){part=4;idx=rows().length-1}}show()}
 form.onsubmit=async e=>{
  e.preventDefault()
  if($('next').disabled||!valid())return
@@ -263,11 +339,12 @@ form.onsubmit=async e=>{
  let file=$('logo').files[0]
  if(file!==sampled){$('next').disabled=true;try{suggested=file?await colorsFrom(file):[];sampled=file;if(suggested.length)$('color').value=suggested[0]}catch{$('err').textContent='Não consegui ler a imagem. Escolha outra ou continue sem logo.';return}finally{$('next').disabled=false}}
  }
- if(pos===20){if(!$('owner').reportValidity()||!$('email').reportValidity())return;const next=$('next');next.disabled=true;try{await saveFile(e)}finally{next.disabled=false}return}
+ if(steps[pos][0]==='review'){if(!$('owner').reportValidity()||!$('email').reportValidity())return;if(emailError($('email').value)){$('err').textContent=emailError($('email').value);return}const next=$('next');next.disabled=true;try{await saveFile(e)}finally{next.disabled=false}return}
  if(pos===0&&!$('slug').value)$('slug').value=$('name').value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').slice(0,40).replace(/^-|-$/g,'')
- if(pos===12&&part<4)part++
- else if(pos===12&&idx<rows().length-1){idx++;part=0}
- else{pos=editingReview?20:pos+1;part=idx=0;editingReview=false}
+ const cat=at('services')
+ if(pos===cat&&part<4)part++
+ else if(pos===cat&&idx<rows().length-1){idx++;part=0}
+ else{if(editingReview)pos=at('review');else do pos++;while(skip(steps[pos][0]));part=idx=0;editingReview=false}
  show()
 }
 show(false)

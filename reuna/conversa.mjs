@@ -1,5 +1,5 @@
 import {randomBytes,randomInt} from 'node:crypto'
-import {time} from './config.mjs'
+import {time,staffFor} from './config.mjs'
 
 const clean=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()
 const br=d=>d.split('-').reverse().join('/')
@@ -65,8 +65,9 @@ export function talk({one,all,run,slots,today,plus,clock,reservation,addUser,dig
   return save(s,s.op.toUpperCase()+' '+label(j)+' · '+money(s.quote)+'\n'+c.policy+'\nPara concluir, envie CONFIRMAR '+s.pin+'. Para desistir, envie NÃO.')
  }
  function staff(){
-  if(c.team.length===1){s.staff=0;return day()}
-  s.step='staff';return save(s,'Escolha a profissional pelo número.\n'+lines(c.team))
+  const able=staffFor(c,s.svc)
+  if(able.length===1){s.staff=able[0];return day()}
+  s.step='staff';return save(s,'Escolha a profissional pelo número.\n'+lines(able.map(i=>c.team[i]+(c.people?.[i].role?' · '+c.people[i].role:''))))
  }
  function day(){
   s.step='day';return save(s,'Para qual dia? Envie HOJE, AMANHÃ ou a data em DD/MM. Horários de Brasília.')
@@ -100,7 +101,7 @@ export function talk({one,all,run,slots,today,plus,clock,reservation,addUser,dig
   s.old=s.list[index];delete s.list;s.svc=s.old.svc
   return s.op==='cancelar'?confirm():staff()
  }
- if(s.step==='staff'&&c.team[index]){s.staff=index;return day()}
+ if(s.step==='staff'&&staffFor(c,s.svc)[index]!=null){s.staff=staffFor(c,s.svc)[index];return day()}
  if(s.step==='day'){
   const m=q.match(/^(\d\d?)\/(\d\d?)(?:\/(\d{4}))?$/)
   let d=q==='hoje'?today():q==='amanha'?plus(today(),1):''
