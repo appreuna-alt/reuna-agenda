@@ -283,6 +283,7 @@ test('Três planos, envio sem senha e acesso real por sessão após vencimentos,
   await event('VOLTAR')
   assert.ok(waCalls.filter(c=>c.type==='template').length===2)
  })
+ const db2=f=>{const d=new DatabaseSync(path.join(tmp,'reuna.sqlite'));try{f(d)}finally{d.close()}}
  await t.test('Servidor recusa profissional que não faz o serviço',async()=>{
   const slug=orders[1].body.cfg.slug,guest=await post('cliente','register',{slug,name:'Equipe',pass:body.pass,email:'equipe@example.invalid'})
   const {today,cfg}=await post('cliente','state',{},guest.cookie)
@@ -322,6 +323,16 @@ test('Três planos, envio sem senha e acesso real por sessão após vencimentos,
   now=(await st()).cfg
   assert.deepEqual(staffFor(now,0),[0,1,2])
   assert.equal((await st()).jobs[0].staff,0)
+  // Empresa acima do limite do plano retira alguém e consegue trazer de volta
+  db2(d=>{const cfg=JSON.parse(d.prepare('SELECT cfg FROM companies WHERE slug=?').get(slug).cfg);delete cfg.teamMax;d.prepare('UPDATE companies SET cfg=? WHERE slug=?').run(JSON.stringify(cfg),slug);d.prepare('UPDATE pedidos SET plan=0 WHERE company=(SELECT id FROM companies WHERE slug=?)').run(slug)})
+  now=(await st()).cfg
+  const rows=now.team.map((name,i)=>({i,name,...now.people[i]}))
+  assert.equal((await save(rows.slice(0,2))).code,200)
+  now=(await st()).cfg
+  assert.equal((await st()).teamLimit,3)
+  assert.equal((await save(rows)).code,200)
+  now=(await st()).cfg
+  assert.equal((await save([...rows,{name:'Quarta',role:'x',svcs:[0]}])).code,409)
  })
  await t.test('Restaura cópia isolada com dados, fotos, caixa, pagamentos e chaves, sem sessões',async()=>{
   const copies=snapshots(writer,tmp)
