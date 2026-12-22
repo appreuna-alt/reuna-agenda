@@ -49,14 +49,19 @@ function series(){
 }
 function report(){
  let rows=series(),max=Math.max(1,...rows.map(r=>r.fee)),list=state.companies,lost=state.events.filter(x=>x.status==='Cancelada')
- return `<article><h2>Evolução das assinaturas</h2><p>${btn('Exportar empresas · CSV','export')+btn('Exportar evolução · CSV','monthly')}</p>${rows.slice(-12).map(r=>`<div class=list><div class=row><b>${r.month.split('-').reverse().join('/')}</b><b>${money(r.fee/100)}</b></div><div class=track><div style="width:${100*r.fee/max}%"></div></div><small>${r.active} ativas · saldo ${r.change??'—'} · crescimento das contas ${r.delta} · ${r.lost} saídas · variação da mensalidade total ${r.growth}</small></div>`).join('')}<small>Até 12 meses. Cada barra soma os contratos ativos no fim do mês ou até hoje. A primeira referência é o cadastro inicial. Sem cobrança integrada.</small></article><h2>Saídas e acompanhamento · ${lost.length}</h2>${lost.slice().reverse().map(e=>`<article><b>${esc(list.find(x=>x.id===e.company).cfg.name)} · ${fmt(e.day)}</b>${e.reason?'<p>'+esc(e.reason)+'</p>':`<p class=pill>Buscar feedback</p><p>${esc(list.find(x=>x.id===e.company).email)}</p><form id="follow-${e.id}">${field('Motivo informado','reason')+send('Registrar resposta')}</form>`}</article>`).join('')||empty}`
+ return `<article><h2>Evolução dos acessos à agenda</h2><p>${btn('Exportar empresas · CSV','export')+btn('Exportar evolução · CSV','monthly')}</p>${rows.slice(-12).map(r=>`<div class=list><div class=row><b>${r.month.split('-').reverse().join('/')}</b><b>${money(r.fee/100)}</b></div><div class=track><div style="width:${100*r.fee/max}%"></div></div><small>${r.active} ativas · saldo ${r.change??'—'} · crescimento das contas ${r.delta} · ${r.lost} saídas · variação da mensalidade total ${r.growth}</small></div>`).join('')}<small>Até 12 meses. Cada barra soma os contratos ativos no fim do mês ou até hoje. A primeira referência é o cadastro inicial. Sem cobrança integrada.</small></article><h2>Saídas e acompanhamento · ${lost.length}</h2>${lost.slice().reverse().map(e=>`<article><b>${esc(list.find(x=>x.id===e.company).cfg.name)} · ${fmt(e.day)}</b>${e.reason?'<p>'+esc(e.reason)+'</p>':`<p class=pill>Buscar feedback</p><p>${esc(list.find(x=>x.id===e.company).email)}</p><form id="follow-${e.id}">${field('Motivo informado','reason')+send('Registrar resposta')}</form>`}</article>`).join('')||empty}`
 }
 function contract(x){
  let k=x.contract
- return `<details><summary>${k.status} · ${money(k.fee/100)}/mês</summary><form id="contract-${x.id}"><label>Assinatura<select name=status>${['Ativa','Pausada','Cancelada'].map(v=>'<option '+(k.status===v?'selected':'')+'>'+v+'</option>').join('')}</select></label><label>Mensalidade<input type=number min=0 step=.01 name=fee required value="${k.fee/100}"></label>${opt('Motivo da saída, se conhecido','reason',k.reason)}<small>Pausar ou cancelar encerra as sessões dessa empresa e dos clientes. Sem motivo, a saída fica pendente de contato.</small>${send('Salvar assinatura')}</form></details>`
+ return `<details><summary>${k.status} · ${money(k.fee/100)}/mês</summary><form id="contract-${x.id}"><label>Acesso à agenda<select name=status>${['Ativa','Pausada','Cancelada'].map(v=>'<option '+(k.status===v?'selected':'')+'>'+v+'</option>').join('')}</select></label><label>Mensalidade<input type=number min=0 step=.01 name=fee required value="${k.fee/100}"></label>${opt('Motivo da saída, se conhecido','reason',k.reason)}<small>Pausar ou cancelar encerra as sessões dessa empresa e dos clientes. Sem motivo, a saída fica pendente de contato.</small>${send('Salvar assinatura')}</form></details>`
 }
 function csv(monthly){
- let rows=monthly?[['Mês','Assinaturas ativas','Saldo de contas','Crescimento das contas','Cancelamentos','Mensalidade total (R$)','Crescimento'],...series().map(x=>[x.month,x.active,x.change??'',x.delta,x.lost,(x.fee/100).toFixed(2).replace('.',','),x.growth])]:[['Código','Empresa','Segmento','E-mail','WhatsApp','Telefone','Endereço','Clientes','Status','Mensalidade (R$)','Desde','Motivo','Ação'],...state.companies.map(x=>[x.slug,x.cfg.name,x.cfg.sector,x.email,x.profile.whatsapp||x.cfg.whatsapp,x.profile.phone||x.cfg.phone,x.profile.address||x.cfg.address,x.clients,x.contract.status,(x.contract.fee/100).toFixed(2).replace('.',','),fmt(x.contract.day),x.contract.reason,x.contract.status==='Cancelada'&&!x.contract.reason?'Buscar feedback':'']),['','Total ativo','','','','','',state.companies.reduce((n,x)=>n+x.clients,0),'',(series().at(-1).fee/100).toFixed(2).replace('.',',')]]
+ const map=new Map(state.orders.map(p=>[p.company,p.billing]))
+ const billingColumns=id=>{
+  const b=map.get(id)
+  return [b?.status||'Sem vínculo',b?.lastPaid?billDate(b.lastPaid):'',b?.until?billDate(b.until):'']
+ }
+ let rows=monthly?[['Mês','Acessos ativos','Saldo de contas','Crescimento das contas','Cancelamentos','Mensalidade total (R$)','Crescimento'],...series().map(x=>[x.month,x.active,x.change??'',x.delta,x.lost,(x.fee/100).toFixed(2).replace('.',','),x.growth])]:[['Código','Empresa','Segmento','E-mail','WhatsApp','Telefone','Endereço','Clientes','Status','Mensalidade (R$)','Desde','Motivo','Ação','Mensalidade Kiwify','Último pagamento','Fim do período'],...state.companies.map(x=>[x.slug,x.cfg.name,x.cfg.sector,x.email,x.profile.whatsapp||x.cfg.whatsapp,x.profile.phone||x.cfg.phone,x.profile.address||x.cfg.address,x.clients,x.contract.status,(x.contract.fee/100).toFixed(2).replace('.',','),fmt(x.contract.day),x.contract.reason,x.contract.status==='Cancelada'&&!x.contract.reason?'Buscar feedback':'',...billingColumns(x.id)]),['','Total ativo','','','','','',state.companies.reduce((n,x)=>n+x.clients,0),'',(series().at(-1).fee/100).toFixed(2).replace('.',',')]]
  let content=rows.map(r=>r.map(v=>'"'+String(v??'').replace(/^([\s]*[=+@-])/,"'$1").replaceAll('"','""')+'"').join(';')).join('\r\n')
  let a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\uFEFF'+content],{type:'text/csv;charset=utf-8'}));a.download=monthly?'evolucao.csv':'empresas.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500)
 }
@@ -77,6 +82,27 @@ let dayFilter=''
 function daily(){return `<div class=row><label>Agenda por data<input type=date id=filterday value="${dayFilter}"></label><div>${btn('Hoje','today')+btn('Todas','all')}</div></div>`}
 
 const plans=['Solo','Equipe','Negócio'],fees=['69,90','129,90','249,90'],setup=[149,299,499]
+const billDate=t=>new Date(t).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'})
+function billInfo(b){
+ if(!b)return ''
+ const date=b.status==='Em dia'?'Próxima cobrança':b.status==='Cancelada'?'Período pago até':'Fim do período'
+ return '<b>'+esc(b.status)+'</b>'+(b.lastPaid?'<br>Último pagamento · '+billDate(b.lastPaid)+' · '+money(b.amount/100):'')+(b.until?'<br>'+date+' · '+billDate(b.until):'')
+}
+function monthlyPanel(){
+ const b=state.billing
+ if(!b)return ''
+ return `<article><h2>Mensalidade · ${money(b.price)}</h2>${billInfo(b)}
+ ${state.monthly?`<p>Para renovar automaticamente, escolha cartão de crédito e use ${esc(state.email)}. A primeira mensalidade será cobrada na contratação.</p><a class="btn action" href="${esc(state.monthly)}">Assinar na Kiwify</a><p>Já assinou? Atualize a página após a confirmação. Não repita o pagamento.</p>`:b.status==='Em dia'?'':b.status==='Cancelada'?'<p>A renovação foi encerrada. Para voltar, fale com a Reúna.</p>':'<p>Confira a cobrança na Kiwify ou fale com a Reúna antes de pagar novamente.</p>'}</article>`
+}
+function billingBoard(){
+ const list=state.orders.filter(p=>p.payment==='ativada'||p.billing.status!=='Sem assinatura').sort((a,b)=>Number(b.billing.status==='Em atraso')-Number(a.billing.status==='Em atraso'))
+ const paid=list.filter(p=>p.billing.status==='Em dia')
+ return `<section class=orderlist><h2>Mensalidades · Kiwify</h2>
+ <div class=grid>${['Em dia','Em atraso','Cancelada','Sem assinatura','A confirmar'].map(k=>stat(list.filter(p=>p.billing.status===k).length,k)).join('')}${stat(money(paid.reduce((n,p)=>n+p.billing.amount,0)/100),'Mensalidades em dia')}</div>
+ ${list.map(p=>`<div class=list><b>${esc(p.name)} · ${plans[p.plan]}</b><br>${esc(p.contact)}<p>${billInfo(p.billing)}</p></div>`).join('')||'<p>Aguardando a primeira implantação.</p>'}
+ ${state.billingAlerts.length?'<h3>Conferir na Kiwify</h3>'+state.billingAlerts.map(x=>'<p>'+esc(x.result)+' · '+esc(x.oid||'Sem referência')+' · '+billDate(x.at)+'</p>').join(''):''}
+ <small>O acesso à agenda é gerenciado separadamente. Alterar o acesso aqui não cancela a cobrança na Kiwify.</small></section>`
+}
 function orders(){
  const orders=state.orders||[]
  return `<section class=orderlist><h2>Briefings recebidos · ${orders.length}</h2>
@@ -91,7 +117,7 @@ function orders(){
 
 function admin(){
  let list=state.companies,active=list.filter(x=>x.active),plan=x=>x.contract.fee/100
- return `${orders()}<div class=grid>${stat(active.length,'Empresas ativas')+stat(list.reduce((n,x)=>n+x.clients,0),'Clientes cadastrados')+stat(money(active.reduce((n,x)=>n+plan(x),0)),'Mensalidades previstas')}</div><div class=grid>${list.map(x=>`<article><em>${esc(x.cfg.sector)}</em><h2>${esc(x.cfg.name)}</h2><span class="pill ${x.active?'':'off'}">${x.active?'Ativa':'Pausada'}</span><p>${x.clients} clientes · ${x.bookings} reservas em aberto</p><small>${esc(x.email)}</small><p><a href="/cliente?empresa=${x.slug}" target=_blank>Cadastro · ${x.slug} ↗</a></p>${contract(x)}<details><summary>Briefing</summary>${esc(x.cfg.team.join(', '))}<p>${esc(x.cfg.notes)}</p>${x.cfg.services.map(s=>esc(s.title)+' · '+money(s.price)).join('<br>')}</details></article>`).join('')}</div>`
+ return `${billingBoard()}${orders()}<div class=grid>${stat(active.length,'Empresas ativas')+stat(list.reduce((n,x)=>n+x.clients,0),'Clientes cadastrados')+stat(money(active.reduce((n,x)=>n+plan(x),0)),'Valor dos acessos ativos')}</div><div class=grid>${list.map(x=>`<article><em>${esc(x.cfg.sector)}</em><h2>${esc(x.cfg.name)}</h2><span class="pill ${x.active?'':'off'}">${x.active?'Ativa':'Pausada'}</span><p>${x.clients} clientes · ${x.bookings} reservas em aberto</p><small>${esc(x.email)}</small><p><a href="/cliente?empresa=${x.slug}" target=_blank>Cadastro · ${x.slug} ↗</a></p>${contract(x)}<details><summary>Briefing</summary>${esc(x.cfg.team.join(', '))}<p>${esc(x.cfg.notes)}</p>${x.cfg.services.map(s=>esc(s.title)+' · '+money(s.price)).join('<br>')}</details></article>`).join('')}</div>`
 }
 function create(){return `<form method=post class=panel id=create><h2>Cadastrar empresa</h2><p>Importe um JSON de configuração para inclusão manual. Pedidos do site aparecem automaticamente em Empresas.</p><label>Arquivo do briefing<input type=file accept=".json" name=file required></label>${email+pass+send('Criar empresa e conta')}</form>`}
 const active=()=>state.jobs.filter(j=>j.status==='marcado').sort((a,b)=>a.day.localeCompare(b.day)||a.start-b.start)
@@ -146,7 +172,7 @@ function paint(){
  document.body.style.setProperty('--brand',c?.color||'#4455DE')
  let body=tab===tabs.length-1?()=>profileForm()+`<form id=password class=panel><h2>Alterar senha</h2>${esc(state.email)}${field('Senha atual','old','password')+pass+send('Salvar e encerrar outras sessões')}</form>`:({admin:[admin,create,support,report],empresa:[company,crm,clientRecords,settings,support,brand,tips,cashPanel],cliente:[customer,()=>jobs(state.jobs.filter(j=>j.status!=='marcado')),messages,portfolio]})[role][tab]
  if(role==="cliente")return clientPanel(tabs,body)
- main.innerHTML=`<div class=row><small>${esc(state.email)}</small><div>${btn('Atualizar','refresh')+btn('Sair','logout')}</div></div>${state.monthly?'<p><a href="'+esc(state.monthly)+'">Contratar mensalidade pela Kiwify</a> · Somente se ainda não assinou</p>':''}<section class=hero>${c?.logo?`<img class=brandlogo alt="Logotipo" src="${c.logo}">`:""}<em>${esc(c?.name||'Estúdio Amaral')} · ${fmt(state.today)}</em><h1>${role==='cliente'?'Olá, '+esc(state.name):esc(state.name)}</h1></section><nav>${tabs.map((t,i)=>btn(t,'tab',i,i===tab?'selected':'')).join('')}</nav><div id=body>${body()}</div>`
+ main.innerHTML=`<div class=row><small>${esc(state.email)}</small><div>${btn('Atualizar','refresh')+btn('Sair','logout')}</div></div>${tab===0||tab===tabs.length-1?monthlyPanel():""}<section class=hero>${c?.logo?`<img class=brandlogo alt="Logotipo" src="${c.logo}">`:""}<em>${esc(c?.name||'Estúdio Amaral')} · ${fmt(state.today)}</em><h1>${role==='cliente'?'Olá, '+esc(state.name):esc(state.name)}</h1></section><nav>${tabs.map((t,i)=>btn(t,'tab',i,i===tab?'selected':'')).join('')}</nav><div id=body>${body()}</div>`
 }
 async function load(){state=await api('state');c=state.cfg;paint()}
 function book(i,j){

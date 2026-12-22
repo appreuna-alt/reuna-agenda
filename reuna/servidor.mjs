@@ -1,3 +1,4 @@
+import {billing} from './mensalidades.mjs'
 import {payments} from './pagamentos.mjs'
 import {gestao} from './gestao.mjs'
 import {queue,gmail} from './correio.mjs'
@@ -134,12 +135,8 @@ if(sendMail){
 }else console.warn('Reúna: e-mail aguardando configuração. Briefings serão enfileirados.')
 const price=[149,299,499],monthly=[69.9,129.9,249.9]
 
-const paid=payments({db,one,run,tx,latest,subscribe,price,monthly,token:process.env.KIWIFY_WEBHOOK_TOKEN,mail:outbox,
- trial:{
-  fingerprint:'f60089f9b5d83a06df5fc5fdf59fc760bec874a029754b51bba2943fe9848243',
-  expires:Date.parse('2026-12-22T23:05:00-03:00')
- }
-})
+const recurring=billing({db,one,all,run,tx,monthly})
+const paid=payments({db,one,run,tx,latest,subscribe,price,monthly,token:process.env.KIWIFY_WEBHOOK_TOKEN,mail:outbox,recurring})
 const kiwifyLinks=[
  ['https://pay.kiwify.com.br/ARzNoAX','https://pay.kiwify.com.br/AdBIQSq'],
  ['https://pay.kiwify.com.br/Uvilj9J','https://pay.kiwify.com.br/QufsN7m'],
@@ -260,7 +257,9 @@ async function api(req,res,role,op,b){
  if(role==='admin'){
  r.orders=all("SELECT p.company,p.owner,p.contact,p.created,p.plan,p.ref,c.slug,json_extract(c.cfg,'$.name') name,c.active FROM pedidos p JOIN companies c ON c.id=p.company ORDER BY p.created DESC")
  r.integrations={email:outbox.status(),signed:paid.configured,received:paid.last(),unlinked:all("SELECT order_id FROM setup_paid WHERE company IS NULL ORDER BY at DESC LIMIT 10").map(x=>x.order_id)}
+ r.billingAlerts=recurring.alerts()
  for(const p of r.orders){
+  p.billing=recurring.view(p.company)
   p.payment=one('SELECT result FROM setup_paid WHERE company=? ORDER BY at DESC LIMIT 1',p.company)?.result
   for(const kind of ['briefing','welcome']){
    const m=one('SELECT attempts,accepted FROM '+kind+'_mail WHERE company=?',p.company)
@@ -270,7 +269,11 @@ async function api(req,res,role,op,b){
  r.offers=all('SELECT * FROM offers')
  r.events=all("SELECT * FROM contracts ORDER BY id");r.companies=all(`SELECT c.id,c.slug,c.active,c.cfg,u.email,(SELECT COUNT(*) FROM users WHERE company=c.id AND role='cliente') clients,(SELECT COUNT(*) FROM bookings WHERE company=c.id AND status='marcado') bookings FROM companies c JOIN users u ON c.id=u.company AND u.role='empresa' ORDER BY c.id DESC`).map(x=>({...x,contract:latest(x.id),profile:profile(one("SELECT id FROM users WHERE company=? AND role='empresa'",x.id).id),cfg:{...JSON.parse(x.cfg),photos:[],logo:''}}))
  }else{
- if(manager){const p=one('SELECT plan,ref FROM pedidos WHERE company=?',cid);if(p)r.monthly=checkoutURL(p.plan,'mensalidade',p.ref)}
+ if(manager){const p=one('SELECT plan,ref FROM pedidos WHERE company=?',cid);if(p){
+  r.billing=recurring.view(cid)
+  r.billing.price=monthly[p.plan]
+  if(r.billing.status==='Sem assinatura'&&one("SELECT 1 FROM setup_paid WHERE company=? AND result='ativada'",cid)&&!one('SELECT 1 FROM recurring_events WHERE company=? AND review=1',cid)) r.monthly=checkoutURL(p.plan,'mensalidade',p.ref)
+ }}
  r.cfg=customer?{...publicCfg(c),...media(c,c.services.length),...locationFields(c)}:c; if(customer)r.messages=inbox(u,c)
  r.jobs=all(`SELECT b.*,pr.cents,u.name,v.done,v.stamp,v.due,v.notice FROM bookings b LEFT JOIN prices pr ON pr.booking=b.id JOIN users u ON b.client=u.id LEFT JOIN visits v ON v.booking=b.id WHERE b.company=? ${customer?'AND b.client=?':''} ORDER BY day DESC,start DESC`,...(customer?[cid,uid]:[cid]))
  if(manager)Object.assign(r,crm.state(cid))
@@ -385,7 +388,7 @@ const server=http.createServer(async(req,res)=>{
  res.setHeader('X-Frame-Options','DENY')
  check(req.headers.host===base)
  let path=new URL(req.url,origin).pathname
- if(path==='/kiwify'&&req.method==='POST')return await paid.handle(req,res)
+ if(['/kiwify','/kiwify/mensalidade'].includes(path)&&req.method==='POST')return await paid.handle(req,res)
  if(req.method==='GET'){
  if(path==='/avisos.js'||path==='/gestao.js'){res.setHeader('Content-Type','text/javascript');return res.end(fs.readFileSync(root+path.slice(1)))}
  if(path==='/empresa.webmanifest'){res.setHeader('Content-Type','application/manifest+json');return res.end(JSON.stringify({name:'Reúna Empresa',short_name:'Reúna',start_url:'/empresa',scope:'/',display:'standalone',theme_color:'#4455de',icons:[{src:'/publico/Favicon.svg',sizes:'any',type:'image/svg+xml'}]}))}

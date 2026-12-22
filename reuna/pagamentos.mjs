@@ -1,6 +1,6 @@
 import {createHash,createHmac,timingSafeEqual} from 'node:crypto'
 const product='6d9e1fb0-fd01-11f1-848b-51a5152e16dd'
-export function payments({db,one,run,tx,latest,subscribe,price,monthly,token,mail,trial}){
+export function payments({db,one,run,tx,latest,subscribe,price,monthly,token,mail,trial,recurring}){
  db.exec(`CREATE TABLE IF NOT EXISTS setup_paid(
  order_id TEXT PRIMARY KEY, company INTEGER REFERENCES pedidos(company), result TEXT NOT NULL, at INTEGER NOT NULL);
  CREATE UNIQUE INDEX IF NOT EXISTS one_activation ON setup_paid(company) WHERE result='ativada';`)
@@ -46,7 +46,7 @@ export function payments({db,one,run,tx,latest,subscribe,price,monthly,token,mai
   if(!timingSafeEqual(createHmac('sha1',token).update(raw).digest(),Buffer.from(value,'hex')))return res.writeHead(401).end()
   let event
   try{event=JSON.parse(raw.toString())}catch{return res.writeHead(400).end()}
-  try{accept(event);received=new Date().toISOString()}catch{return res.writeHead(503).end()}
+  try{if(new URL(req.url,"https://localhost").pathname==="/kiwify/mensalidade"&&recurring)recurring.accept(event);else accept(event);received=new Date().toISOString()}catch{return res.writeHead(503).end()}
   res.writeHead(200).end()
  }
  return {configured,handle,last:()=>received}
