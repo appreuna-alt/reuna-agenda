@@ -39,6 +39,17 @@ test('Três planos, envio sem senha e acesso real por sessão após vencimentos,
  Object.assign(process.env,{PORT:'0',REUNA_DATA:tmp,REUNA_INITIAL_HASH:'a'.repeat(32)+'$'+'b'.repeat(128),REUNA_GMAIL_APP_PASSWORD:'testtesttesttest'})
  delete process.env.RENDER;delete process.env.RENDER_EXTERNAL_HOSTNAME
  t.after(()=>{release();server?.close();http.Server.prototype.listen=listen;nodemailer.createTransport=old;fs.rmSync(tmp,{recursive:true,force:true})})
+ const waCalls=[],oldFetch=global.fetch
+ const waChannels=['lume','arco','@reuna'].map((slug,i)=>({slug,phone:'552799990000'+i,id:['11111','22222','99999'][i],tokenEnv:'WA_TOKEN_TEST',waba:'12345'}))
+ Object.assign(process.env,{WA_APP_SECRET:token,WA_VERIFY_TOKEN:randomUUID(),WA_TEMPLATE_TEXT:'sem_logo',WA_TEMPLATE_IMAGE:'com_logo',WA_CHANNELS:JSON.stringify(waChannels),WA_TOKEN_TEST:token,WA_VERSION:'v23.0',OPENAI_API_KEY:token,REUNA_WA_MODEL:'test'})
+ global.fetch=async (url,opts)=>{
+  if(url.endsWith('/responses'))return Response.json({output:[{content:[{type:'output_text',text:'{"acao":"agendar"}'}]}]})
+  if(url.endsWith('/media'))return Response.json({id:'media-test'})
+  const x=JSON.parse(opts.body)
+  waCalls.push(x)
+  return Response.json({messages:[{id:'wamid.'+waCalls.length}]})
+ }
+ t.after(()=>{global.fetch=oldFetch})
  await import('../servidor.mjs')
  if(!server.listening)await once(server,'listening')
  const submit=async b=>new Promise((ok,no)=>{
@@ -49,7 +60,9 @@ test('Três planos, envio sem senha e acesso real por sessão após vencimentos,
  })
  for(const [i,id] of ['ARzNoAX','Uvilj9J','9zcRuRJ'].entries()){
   const cfg={...examples[i],team:Array.from({length:[1,2,5][i]},(_,n)=>'Demo '+n)}
-  const body={cfg,owner:'Exemplo',email:'teste'+i+'@example.invalid',pass:'somente-teste-123',consent:true}
+  cfg.whatsapp='2799999100'+i
+  if(i===0)cfg.logo='data:image/png;base64,iVBORw0KGgoAAA=='
+  const body={cfg,waConsent:i!==2,owner:'Exemplo',email:'teste'+i+'@example.invalid',pass:'somente-teste-123',consent:true}
   const result=await submit(body)
   orders.push({result,body})
   assert.equal(result.status,200,result.error)
@@ -91,6 +104,7 @@ test('Três planos, envio sem senha e acesso real por sessão após vencimentos,
   const responses=await Promise.all([notify(approved),notify(approved)])
   assert.deepEqual(responses,[200,200])
   assert.equal(count(),i)
+  assert.equal(waCalls.length,i)
   assert.equal(read.prepare('SELECT reason FROM auto_hold ORDER BY company DESC LIMIT 1').get().reason,'Primeira mensalidade')
   if(i===0){
    const login=await submitLogin(body)
@@ -178,6 +192,60 @@ test('Três planos, envio sem senha e acesso real por sessão após vencimentos,
   assert.equal(next.messages.some(m=>m.tag==='retorno-'+id),false)
   assert.equal((await clientCall('cancel',{id:next.jobs.find(j=>j.status==='marcado').id},winner)).code,200)
   assert.equal((await clientCall('state',{},winner)).messages.some(m=>m.tag==='retorno-'+id),false)
+ })
+ await t.test('Meta simulada • boas-vindas, logo, entrega e agenda isolada pelo número',async()=>{
+  const calls=waCalls.filter(c=>c.type==='template')
+  assert.equal(calls.length,2)
+  assert.equal(calls[0].template.name,'com_logo')
+  assert.equal(calls[0].template.components[0].parameters[0].image.id,'media-test')
+  assert.equal(calls[1].template.name,'sem_logo')
+  assert.equal(calls[0].template.components[1].parameters[1].text,'Exemplo')
+  assert.equal(calls[0].to,'5527999991000')
+  const sender='5527999992345'
+  async function event(text,id='11111',mid=randomUUID(),key=token,status){
+   const value={metadata:{phone_number_id:id},contacts:[{wa_id:sender,profile:{name:'Ana'}}],messages:[{from:sender,id:mid,timestamp:String(Math.floor(Date.now()/1000)),type:'text',text:{body:text}}]}
+   if(status){delete value.messages;value.statuses=[status]}
+   const raw=JSON.stringify({object:'whatsapp_business_account',entry:[{id:'12345',changes:[{field:'messages',value}]}]})
+   const sig=createHmac('sha256',key).update(raw).digest('hex')
+   const before=waCalls.length
+   const code=await new Promise((ok,no)=>{
+    const req=http.request({hostname:'127.0.0.1',port:server.address().port,path:'/whatsapp',method:'POST',headers:{host:'127.0.0.1:0','x-hub-signature-256':'sha256='+sig}},r=>{r.resume();r.on('end',()=>ok(r.statusCode))})
+    req.on('error',no);req.end(raw)
+   })
+   if(key!==token)return code
+   assert.equal(code,200)
+   for(let i=0;i<30&&read.prepare("SELECT 1 FROM wa_events WHERE id=? AND stage IN ('nova','resposta')").get(mid);i++)await new Promise(r=>setTimeout(r,5))
+   return waCalls.slice(before)[0]?.text?.body||''
+  }
+  assert.equal(await event('oi','11111',randomUUID(),'wrong'),401)
+  await event('','99999',randomUUID(),token,{id:'wamid.1',status:'delivered'})
+  assert.equal((await state()).whatsapp.welcome,'delivered')
+  assert.equal(await event('oi','44444'),'')
+  assert.match(await event('Queria um encaixe'),/Banho de gel/)
+  assert.match(await event('1'),/qual dia/)
+  const date=n=>new Date(Date.parse(initialDay+'T12:00Z')+n*86400000).toISOString().slice(0,10)
+  const initialDay=(await state()).today
+  const d=Array.from({length:7},(_,i)=>date(8+i)).find(d=>new Date(d+'T12:00Z').getUTCDay()!==0).split('-').reverse().join('/')
+  assert.match(await event(d),/09:00/)
+  const pin=async time=>(await event(time)).match(/CONFIRMAR \d{4}/)[0]
+  const firstPin=await pin('09:00'),mid=randomUUID()
+  assert.match(await event('sim'),/Nada foi alterado/)
+  assert.match(await event(firstPin,'11111',mid),/confirmada/)
+  assert.equal(await event(firstPin,'11111',mid),'')
+  assert.equal((await state()).jobs.filter(j=>j.status==='marcado').length,1)
+  assert.match(await event('5','22222'),/Nenhuma/)
+  assert.match(await event('2'),/09:00/)
+  await event('1');await event(d)
+  assert.match(await event(await pin('10:00')),/remarcada/)
+  assert.equal((await state()).jobs.find(j=>j.status==='marcado').start,600)
+  await event('3')
+  assert.match(await event(await pin('1')),/cancelada/)
+  assert.equal((await state()).jobs[0].status,'cancelado')
+  await event('atendente');assert.deepEqual((await state()).whatsapp.human,[sender])
+  assert.equal(await event('oi'),'')
+  await event('SAIR');assert.equal(await event('menu'),'')
+  await event('VOLTAR')
+  assert.ok(waCalls.filter(c=>c.type==='template').length===2)
  })
  await t.test('Restaura cópia isolada com dados, fotos, caixa, pagamentos e chaves, sem sessões',async()=>{
   const copies=snapshots(writer,tmp)

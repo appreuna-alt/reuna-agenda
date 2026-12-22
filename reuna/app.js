@@ -33,6 +33,23 @@ async function picture(file,logo=false){
 }
 const opt=(l,n,v='',type='text')=>`<label>${l}<input name="${n}" type="${type}" value="${esc(v||'')}"></label>`
 const cb=(n,l,on)=>`<label><input type=checkbox name="${n}" ${on?'checked':''}> ${l}</label>`
+function waStatus(key){
+ return ({desconectado:'Sem envio · canal não configurado na ativação',aguardando:'Aguardando assinatura',fila:'Aguardando envio',incerto:'Conferir envio na Meta',falha:'Envio recusado',failed:'Falha de entrega',suprimido:'Envio suspenso',aceito:'Aceito pela Meta',sent:'Enviado',delivered:'Entregue',read:'Lido'})[key]||'Sem autorização'
+}
+function waPanel(){
+ const w=state.whatsapp
+ const greeting=state.now<720?'Bom dia':state.now<1080?'Boa tarde':'Boa noite'
+ return `<article><em>Reúna · Ativação</em><h2>Boas-vindas</h2><p>${w.central?'Canal configurado':'Canal da Reúna ainda não conectado'} · ${waStatus(w.welcome)}</p>
+ <section class="waPreview"><small>PRÉVIA · WHATSAPP DA REÚNA</small>
+ ${c.logo?'<img alt="Logo da empresa" src="'+esc(c.logo)+'">':''}
+ <p>${greeting}, ${esc(w.owner||state.name)}! Sou a assistente virtual da Reúna. A agenda da sua empresa, ${esc(c.name)}, foi ativada.</p>
+ <p>Entre no painel para conferir serviços, equipe e horários antes de compartilhar o link com suas clientes. Para interromper os avisos, responda SAIR.</p>
+ <a href="/empresa">Abrir painel</a></section><small>Exemplo ilustrativo. O texto final depende da aprovação da Meta.</small></article>
+ <article><em>Atendimento da sua empresa</em><h2>${w.phone?'+'+esc(w.phone):'Conecte seu WhatsApp'}</h2>
+ ${w.phone?`<p>${w.ai?'Interpretação por IA configurada':'Atendimento por menu'} · Agenda, remarcações e cancelamentos.</p><a class="btn action" href="https://wa.me/${esc(w.phone)}?text=MENU">Abrir conversa</a>`:'<p>O telefone do briefing é um contato. Para atender por ele, solicite a conexão oficial da Meta pelo suporte. Não envie senhas ou chaves.</p>'+btn('Abrir suporte','tab',4)}
+ <p>${w.errors} envio(s) para conferir nos últimos sete dias.</p></article>
+ <article><h2>Atendimento humano</h2><p>O robô pausa quando a cliente pede a equipe. Atenda pelo canal oficial antes de retomar.</p>${w.human.map(n=>'<div class=list>+'+esc(n)+btn('Retomar assistente','waresume',n)+'</div>').join('')||'Nenhum pedido pendente.'}</article>`
+}
 function profileForm(){
  let p=state.profile
  return `<form id=profile class=panel><h2>Dados da conta</h2>${field('Nome do responsável ou titular','name','text',state.name)+field('E-mail de login','email','email',state.email)+opt('WhatsApp','whatsapp',p.whatsapp,'tel')+opt('Telefone','phone',p.phone,'tel')}${role==='cliente'?`<label>Aniversário · dia/mês<input name=birthday placeholder="24/08" maxlength=5 pattern="[0-9]{2}/[0-9]{2}" value="${(p.birthday||'').split('-').reverse().join('/')}"></label>${cb('greeting','Quero receber uma mensagem de aniversário',p.greeting)+cb('tips','Quero dicas da empresa até duas vezes por semana',p.tips)}<small>Você pode desligar esses avisos aqui. Lembretes de retorno são autorizados em cada reserva.</small>`:opt('Endereço de contato','address',p.address)}${send('Salvar minha conta')}</form>`
@@ -111,7 +128,7 @@ function orders(){
  <p>Gmail · ${esc(state.integrations.email)}<br>Kiwify · ${state.integrations.signed?'Verificação de assinatura configurada':'Aguardando token'}${state.integrations.received?' · Último evento assinado desde o reinício em '+new Date(state.integrations.received).toLocaleString('pt-BR'):''}. Confira na Kiwify qualquer pagamento sem confirmação antes de liberar o acesso manualmente.</p>
  ${state.integrations.unlinked.length?'<p>Pagamentos sem referência de briefing · '+state.integrations.unlinked.map(esc).join(', ')+'</p>':''}<p>Use o mesmo e-mail no briefing e no pagamento.</p>
  ${orders.map(p=>{const co=state.companies.find(x=>x.id===p.company),cfg=co.cfg
- return `<article><em>${esc(p.created.slice(0,10).split('-').reverse().join('/'))} · ${esc(p.ref.slice(0,10))}</em><h2>${esc(p.name)}</h2><p>${esc(p.owner)} · ${esc(p.contact)} · ${esc(cfg.whatsapp||cfg.phone||'')}</p><p>${plans[p.plan]} · Implantação R$ ${setup[p.plan]} · R$ ${fees[p.plan]}/mês</p><p>Implantação · ${esc(p.payment||"Sem confirmação automática")}<br>Briefing para a Reúna · ${esc(p.briefing)}<br>Acesso por e-mail · ${esc(p.welcome)}</p><details><summary>Conferir briefing</summary><p>${esc(cfg.sector)} · ${esc(cfg.team.join(', '))}</p><p>${esc(cfg.notes)}</p>${cfg.services.map(s=>esc(s.title)+' · '+money(s.price)).join('<br>')}<p>${btn('Baixar original com imagens','original',p.company)}</p></details>${contract(co)}</article>`}).join('')||'<p>Nenhum pedido recebido ainda.</p>'}
+ return `<article><em>${esc(p.created.slice(0,10).split('-').reverse().join('/'))} · ${esc(p.ref.slice(0,10))}</em><h2>${esc(p.name)}</h2><p>${esc(p.owner)} · ${esc(p.contact)} · ${esc(cfg.whatsapp||cfg.phone||'')}</p><p>${plans[p.plan]} · Implantação R$ ${setup[p.plan]} · R$ ${fees[p.plan]}/mês</p><p>Implantação · ${esc(p.payment||"Sem confirmação automática")}<br>Briefing para a Reúna · ${esc(p.briefing)}<br>Acesso por e-mail · ${esc(p.welcome)}<br>WhatsApp · ${waStatus(p.waWelcome)}</p><details><summary>Conferir briefing</summary><p>${esc(cfg.sector)} · ${esc(cfg.team.join(', '))}</p><p>${esc(cfg.notes)}</p>${cfg.services.map(s=>esc(s.title)+' · '+money(s.price)).join('<br>')}<p>${btn('Baixar original com imagens','original',p.company)}</p></details>${contract(co)}</article>`}).join('')||'<p>Nenhum pedido recebido ainda.</p>'}
  <details><summary>Kiwify · Ofertas e links</summary><form method=post id=offers class=offers><p>Cadastre os produtos na Kiwify e use os links públicos. Campos vazios desativam as cobranças. Nenhuma senha ou chave é necessária.</p>
  ${plans.map((n,i)=>`<h3>Reúna ${n}</h3><p>Agenda para até ${[1,4,10][i]} profissional(is) e ${[10,20,30][i]} serviços. Implantação com personalização e uma rodada de ajustes. A primeira mensalidade libera a agenda após a implantação.</p>`+['implantacao','mensalidade'].map((kind,j)=>opt('Reúna '+n+' · '+(j?'Mensalidade de R$ '+fees[i]:'Implantação de R$ '+setup[i]),'url'+(i*2+j),state.offers.find(o=>o.plan===i&&o.kind===kind)?.url||'','url')).join('')).join('')}
  ${send('Salvar links da Kiwify')}</form></details></section>`
@@ -187,10 +204,10 @@ function paint(){
  main.innerHTML='<h1>'+esc(state.name)+'</h1><article><h2>Agenda aguardando liberação</h2>'+(state.order?'<p>Pedido '+esc(state.order.ref.slice(0,10))+' · Plano '+plans[state.order.plan]+'</p>':'')+'<p>Em caso de dúvida, fale com a Reúna pelo e-mail appreuna@gmail.com.</p>'+(state.checkout?'<p><a class="btn action" href="'+esc(state.checkout)+'">Pagar implantação na Kiwify</a></p><small>Use o e-mail do briefing. Se já pagou, clique em Atualizar após a confirmação. Não repita o pagamento.</small>':'')+'</article>'+btn('Atualizar','refresh')+btn('Sair','logout');return
  }
  
- let tabs=role==='admin'?['Empresas','Nova empresa','Suporte','Assinaturas e planilha']:role==='empresa'?['Agenda','Retornos','Clientes','Configuração','Suporte','Vitrine e preços','Avisos','Caixa']:['Visão geral','Histórico','Avisos','Portfólio']
+ let tabs=role==='admin'?['Empresas','Nova empresa','Suporte','Assinaturas e planilha']:role==='empresa'?['Agenda','Retornos','Clientes','Configuração','Suporte','Vitrine e preços','Avisos','Caixa','WhatsApp']:['Visão geral','Histórico','Avisos','Portfólio']
  tabs.push('Conta')
  document.body.style.setProperty('--brand',c?.color||'#4455DE')
- let body=tab===tabs.length-1?()=>profileForm()+`<form id=password class=panel><h2>Alterar senha</h2>${esc(state.email)}${field('Senha atual','old','password')+pass+send('Salvar e encerrar outras sessões')}</form>`:({admin:[admin,create,support,report],empresa:[company,crm,clientRecords,settings,support,brand,tips,cashPanel],cliente:[customer,()=>jobs(state.jobs.filter(j=>j.status!=='marcado')),messages,portfolio]})[role][tab]
+ let body=tab===tabs.length-1?()=>profileForm()+(state.waEnabled?'<article><h2>WhatsApp</h2><p>Vincule seu próprio número para gerenciar reservas pelo chat. O link é pessoal e expira em dez minutos.</p>'+btn('Vincular WhatsApp','walink')+'</article>':'')+`<form id=password class=panel><h2>Alterar senha</h2>${esc(state.email)}${field('Senha atual','old','password')+pass+send('Salvar e encerrar outras sessões')}</form>`:({admin:[admin,create,support,report],empresa:[company,crm,clientRecords,settings,support,brand,tips,cashPanel,waPanel],cliente:[customer,()=>jobs(state.jobs.filter(j=>j.status!=='marcado')),messages,portfolio]})[role][tab]
  if(role==="cliente")return clientPanel(tabs,body)
  main.innerHTML=`<div class=row><small>${esc(state.email)}</small><div>${btn('Atualizar','refresh')+btn('Sair','logout')}</div></div>${tab===0||tab===tabs.length-1?monthlyPanel():""}<section class=hero>${c?.logo?`<img class=brandlogo alt="Logotipo" src="${c.logo}">`:""}<em>${esc(c?.name||'Estúdio Amaral')} · ${fmt(state.today)}</em><h1>${role==='cliente'?'Olá, '+esc(state.name):esc(state.name)}</h1></section><nav>${tabs.map((t,i)=>btn(t,'tab',i,i===tab?'selected':'')).join('')}</nav><div id=body>${body()}</div>`
 }
@@ -213,6 +230,8 @@ main.onclick=async e=>{
  const el=e.target.closest('[data-act]');if(!el)return
  let {act,id}=el.dataset;id=+id;el.disabled=true
  try{
+ if(act==='walink'){const r=await api('walink');location.assign(r.url);return}
+ if(act==='waresume'){await api('waresume',{sender:el.dataset.id});await load();return}
  if(act==='pushTest'){await deviceNotice(false,true);return}
  if(act==='pushOn'||act==='pushOff'){await deviceNotice(act==='pushOn');return}
  if(act==='voidentry'&&!confirm('Estornar este lançamento? Ele continuará no histórico.'))return

@@ -1,3 +1,4 @@
+import {whatsapp} from './whatsapp.mjs'
 import {snapshots} from './backup.mjs'
 import {access} from './acesso.mjs'
 import {billing} from './mensalidades.mjs'
@@ -107,6 +108,29 @@ function schedule(){
 }
 
 
+// Agenda única. O chamador deve abrir uma transação antes de gravar.
+function reservation(cid,uid,c,op,b){
+ let id=Number.isSafeInteger(b.id)?b.id:0
+ const j=id?one('SELECT * FROM bookings WHERE id=? AND company=? AND client=?',id,cid,uid):null
+ if(id)check(j,'Reserva não encontrada.',404)
+ if(op!=='cancel'){
+ check(!j||(j.status==='marcado'&&j.svc===b.svc),'Reserva encerrada.',409)
+ let options=slots(cid,uid,c,b.svc,b.staff,b.day,id)
+ if(op==='slots')return {options}
+ if(!j&&b.quote!==undefined)check(b.quote===c.services[b.svc].price,'O preço mudou. Atualize a página e confira antes de reservar.',409)
+ check(options.includes(b.start),'Horário indisponível. Atualize a lista.',409)
+ check(!one("SELECT 1 FROM bookings WHERE company=? AND client=? AND svc=? AND status='marcado' AND id!=?",cid,uid,b.svc,id),'Você já tem uma reserva desse serviço.',409)
+ let end=b.start+c.services[b.svc].minutes,consent=Number(b.consent===true)
+ if(j)run('UPDATE bookings SET staff=?,day=?,start=?,end=?,consent=? WHERE id=?',b.staff,b.day,b.start,end,consent,id)
+ else id=run('INSERT INTO bookings(company,client,svc,staff,day,start,end,consent,created) VALUES(?,?,?,?,?,?,?,?,?)',cid,uid,b.svc,b.staff,b.day,b.start,end,consent,Date.now()).lastInsertRowid
+ run('INSERT OR IGNORE INTO prices VALUES(?,?)',id,Math.round(c.services[b.svc].price*100))
+ run('UPDATE visits SET notice=0,due=NULL WHERE booking IN (SELECT id FROM bookings WHERE company=? AND client=? AND svc=?)',cid,uid,b.svc)
+ }else{
+  check(j?.status==='marcado','Reserva encerrada.',409)
+  run("UPDATE bookings SET status='cancelado',consent=0 WHERE id=?",id)
+ }
+ return {id}
+}
 const attempts=new Map()
 function limit(ip){
  const now=Date.now(),recent=(attempts.get(ip)||[]).filter(t=>t>now-60000)
@@ -137,10 +161,13 @@ if(sendMail){
 }else console.warn('Reúna: e-mail aguardando configuração. Briefings serão enfileirados.')
 const price=[149,299,499],monthly=[69.9,129.9,249.9]
 
-const onChange=(id,initial=false)=>gate.sync(id,initial)
+const onChange=(id,initial=false)=>{gate.sync(id,initial);wa.activate(id);setImmediate(wa.drain)}
 const recurring=billing({db,one,all,run,tx,monthly,onChange})
 const paid=payments({db,one,run,tx,latest,subscribe,price,monthly,awaitingFirst:id=>!!one('SELECT 1 FROM requires_monthly WHERE company=?',id)&&recurring.view(id).status==='Sem assinatura',token:process.env.KIWIFY_WEBHOOK_TOKEN,mail:outbox,recurring,onChange})
 const gate=access({db,one,all,run,tx,latest,subscribe,recurring})
+const wa=whatsapp({db,one,all,run,tx,check,digest,clock,recurring,today,plus,slots,reservation,addUser})
+setInterval(wa.drain,15000).unref()
+setImmediate(wa.drain)
 gate.sweep(true)
 setInterval(()=>{try{gate.sweep()}catch{console.error('Falha ao conferir vencimentos')}},15000).unref()
 schedule();setInterval(()=>{try{gate.sweep();schedule()}catch{console.error('Falha ao atualizar avisos')}},60000).unref()
@@ -188,6 +215,7 @@ async function onboard(b,req){
  subscribe(cid,'Pausada',Math.round(monthly[plan]*100),'Em análise')
  run('INSERT INTO pedidos VALUES(?,?,?,?,?,?,?,?)',cid,new Date().toISOString(),owner,email,stored,plan,'privacidade-v1',ref)
  run('INSERT INTO requires_monthly VALUES(?)',cid)
+ if(b.waConsent===true)wa.consent(cid,cfg.whatsapp)
  const checkout=checkoutURL(plan,'implantacao',ref)
  check(checkout,'Pagamento indisponível. Tente novamente em instantes.',409)
  outbox.add(cid)
@@ -263,6 +291,11 @@ async function api(req,res,role,op,b){
  let h=await hash(b.pass)
  return tx(()=>{check(session());run('UPDATE users SET hash=? WHERE id=?',h,uid);run('DELETE FROM sessions WHERE uid=?',uid);audit(op,uid);return login(uid)})
  }
+ if(customer&&op==='walink'){throttle(req,'walink',10);return wa.link(cid,uid)}
+ if(manager&&op==='waresume'){
+  check(typeof b.sender==='string'&&run("UPDATE wa_people SET mode='auto',state='{}' WHERE company=? AND sender=? AND mode='human'",cid,b.sender).changes)
+  audit(op,cid);return {ok:true}
+ }
  if(customer&&op==='messages')return inbox(u,c)
  if(customer&&op==='rates')return c.services.map(x=>x.price)
  if(role==='admin'&&op==='briefing'){
@@ -289,6 +322,7 @@ async function api(req,res,role,op,b){
  r.integrations={backup:copies.status(),email:outbox.status(),signed:paid.configured,received:paid.last(),unlinked:all("SELECT order_id FROM setup_paid WHERE company IS NULL ORDER BY at DESC LIMIT 10").map(x=>x.order_id)}
  r.billingAlerts=recurring.alerts()
  for(const p of r.orders){
+  p.waWelcome=wa.summary(p.company).welcome
   p.billing=recurring.view(p.company)
   p.payment=setupStatus(one,p.company)
   for(const kind of ['briefing','welcome']){
@@ -299,6 +333,8 @@ async function api(req,res,role,op,b){
  r.offers=all('SELECT * FROM offers')
  r.events=all("SELECT * FROM contracts ORDER BY id");r.companies=all(`SELECT c.id,c.slug,c.active,c.cfg,u.email,(SELECT COUNT(*) FROM users WHERE company=c.id AND role='cliente') clients,(SELECT COUNT(*) FROM bookings WHERE company=c.id AND status='marcado') bookings FROM companies c JOIN users u ON c.id=u.company AND u.role='empresa' ORDER BY c.id DESC`).map(x=>({...x,contract:latest(x.id),profile:profile(one("SELECT id FROM users WHERE company=? AND role='empresa'",x.id).id),cfg:{...JSON.parse(x.cfg),photos:[],logo:''}}))
  }else{
+ if(manager)r.whatsapp=wa.summary(cid)
+ if(customer)r.waEnabled=!!wa.summary(cid).phone
  if(manager){const p=one('SELECT plan,ref FROM pedidos WHERE company=?',cid);if(p){
   r.billing=recurring.view(cid)
   r.billing.price=monthly[p.plan]
@@ -388,18 +424,10 @@ async function api(req,res,role,op,b){
  }else{
  let j=id?one('SELECT * FROM bookings WHERE id=? AND company=?',id,cid):null
  if(id)check(j&&(!customer||j.client===uid),'Reserva não encontrada.',404)
- if(customer&&['slots','book'].includes(op)){
- check(!j||(j.status==='marcado'&&j.svc===b.svc),'Reserva encerrada.',409)
- let options=slots(cid,uid,c,b.svc,b.staff,b.day,id)
- if(op==='slots')return {options}
- if(!j&&b.quote!==undefined)check(b.quote===c.services[b.svc].price,'O preço mudou. Atualize a página e confira antes de reservar.',409)
- check(options.includes(b.start),'Horário indisponível. Atualize a lista.',409)
- check(!one("SELECT 1 FROM bookings WHERE company=? AND client=? AND svc=? AND status='marcado' AND id!=?",cid,uid,b.svc,id),'Você já tem uma reserva desse serviço.',409)
- let end=b.start+c.services[b.svc].minutes,consent=Number(b.consent===true)
- if(j)run('UPDATE bookings SET staff=?,day=?,start=?,end=?,consent=? WHERE id=?',b.staff,b.day,b.start,end,consent,id)
- else id=run('INSERT INTO bookings(company,client,svc,staff,day,start,end,consent,created) VALUES(?,?,?,?,?,?,?,?,?)',cid,uid,b.svc,b.staff,b.day,b.start,end,consent,Date.now()).lastInsertRowid
- run('INSERT OR IGNORE INTO prices VALUES(?,?)',id,Math.round(c.services[b.svc].price*100))
- run('UPDATE visits SET notice=0,due=NULL WHERE booking IN (SELECT id FROM bookings WHERE company=? AND client=? AND svc=?)',cid,uid,b.svc)
+ if(customer&&['slots','book','cancel'].includes(op)){
+  const result=reservation(cid,uid,c,op,b)
+  if(op==='slots')return result
+  id=result.id
  }else if(customer&&op==='off'&&j){
  run('UPDATE visits SET notice=0 WHERE booking=?',id);run('UPDATE bookings SET consent=0 WHERE id=?',id)
  }else if(op==='cancel'&&j&&j.status==='marcado'){
@@ -422,6 +450,7 @@ const server=http.createServer(async(req,res)=>{
  res.setHeader('X-Frame-Options','DENY')
  check(req.headers.host===base)
  let path=new URL(req.url,origin).pathname
+ if(path==='/whatsapp')return await wa.handle(req,res)
  if(['/kiwify','/kiwify/mensalidade'].includes(path)&&req.method==='POST')return await paid.handle(req,res)
  if(req.method==='GET'){
  if(path==='/avisos.js'||path==='/gestao.js'){res.setHeader('Content-Type','text/javascript');return res.end(fs.readFileSync(root+path.slice(1)))}
@@ -431,7 +460,7 @@ const server=http.createServer(async(req,res)=>{
  return res.end(JSON.stringify({name:'Reúna Agenda',short_name:'Agenda',start_url:'/cliente?empresa='+encodeURIComponent(slug),scope:'/cliente',display:'standalone',theme_color:'#4455de',icons:[{src:'/publico/Favicon.svg',sizes:'any',type:'image/svg+xml'}]}))
  }
  if(path==='/empresa.webmanifest'){res.setHeader('Content-Type','application/manifest+json');return res.end(JSON.stringify({name:'Reúna Empresa',short_name:'Reúna',start_url:'/empresa',scope:'/',display:'standalone',theme_color:'#4455de',icons:[{src:'/publico/Favicon.svg',sizes:'any',type:'image/svg+xml'}]}))}
- if(path==='/briefing'){res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");res.setHeader('Content-Type','text/html;charset=utf-8');return res.end(fs.readFileSync(root+'Briefing.html'))}
+ if(path==='/briefing'){res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");res.setHeader('Content-Type','text/html;charset=utf-8');return res.end(fs.readFileSync(root+'Briefing.html','utf8').replace(/<label><input type=checkbox id=waConsent>[^<]+<\/label>/,wa.configured?'$&':'<small>Você receberá a confirmação de acesso por e-mail.</small>'))}
  const landingAssets={'/publico/site.css':['site.css','text/css'],'/publico/Favicon.svg':['Favicon.svg','image/svg+xml'],'/publico/Reuna-branco.svg':['Reuna-branco.svg','image/svg+xml'],...Object.fromEntries(['unhas','Cereja','cabelo2','sobrancelhas1','barbearia1','massagem1','fisio1'].map(n=>['/publico/'+n+'.jpg',[n+'.jpg','image/jpeg']]))}
  if(landingAssets[path]){let [name,mime]=landingAssets[path];res.setHeader('Content-Type',mime);return res.end(fs.readFileSync(root+'publico/'+name))}
  if(path==='/publico/Reuna.svg'){res.setHeader('Content-Type','image/svg+xml');return res.end(fs.readFileSync(root+'Reuna.svg'))}

@@ -77,7 +77,7 @@ $('brief').onsubmit=async e=>{e.preventDefault();$('done').textContent=$('err').
  if(pass!==$('repetir').value)throw Error('As senhas precisam ser iguais.')
  if(!$('aceite').checked)throw Error('Confirme a autorização para enviar o briefing.')
  if(new Blob([JSON.stringify(c)]).size>10500000)throw Error('As imagens excedem o tamanho permitido. Remova ou reduza algumas fotos e tente novamente.')
- const r=await fetch('/api/empresa/pedido',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cfg:c,email:$('email').value.trim(),owner:$('owner').value.trim(),pass,plan:chosenPlan,consent:true})})
+ const r=await fetch('/api/empresa/pedido',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cfg:c,email:$('email').value.trim(),owner:$('owner').value.trim(),pass,plan:chosenPlan,consent:true,waConsent:!!$('waConsent')?.checked})})
  const b=await r.json()
  if(!r.ok)throw Error(b.error)
  if(!b.checkout)throw Error('O briefing foi recebido, mas o checkout está indisponível. Fale com a Reúna antes de enviar novamente.')
@@ -156,7 +156,7 @@ const steps=[
 ['policy','Como funcionam as remarcações?','Escreva a regra de cancelamento e remarcação que seus clientes vão ler.'],
 ['address','Onde você atende?','Opcional. Informe somente o endereço que pode aparecer na agenda.'],
 ['maps','Qual é o link do Google Maps?','Opcional. No Maps, escolha Compartilhar e copie o link do local.'],
-['whatsapp','Qual é o WhatsApp comercial?','Opcional. Inclua o DDD.'],
+['whatsapp','Qual é o WhatsApp comercial?','Opcional. Use o número da empresa com DDD.'],
 ['phone','Há outro telefone de contato?','Opcional. Deixe em branco se usa só WhatsApp.'],
 ['notes','Mais algum detalhe importante?','Opcional. Conte sobre pausas, horários especiais, serviços por profissional ou referências visuais.'],
 ['review','Tudo certo por aqui?','Confira os dados da sua agenda. Toque em uma resposta para editar. O plano mínimo depende do tamanho da equipe e do catálogo.']
@@ -203,7 +203,7 @@ function show(focus=true){
  })
  fields.insertAdjacentHTML('beforeend','<h2>Acesso da empresa</h2><p>Responsável e e-mail de acesso</p>')
  fields.append($('owner'),$('email'))
- fields.insertAdjacentHTML('beforeend','<label>Senha (mínimo de 12 caracteres)<input autocomplete=new-password type=password id=senha minlength=12 maxlength=128 required></label><label>Repita a senha<input autocomplete=new-password type=password id=repetir required></label><p><label><input type=checkbox id=aceite> Autorizo a Reúna a receber este briefing por e-mail e armazená-lo para avaliar o pedido, personalizar a agenda e entrar em contato. Tenho permissão para usar as imagens e li o <a target=_blank href="/privacidade">aviso de privacidade</a>.</label></p>')
+ fields.insertAdjacentHTML('beforeend','<label>Senha (mínimo de 12 caracteres)<input autocomplete=new-password type=password id=senha minlength=12 maxlength=128 required></label><label>Repita a senha<input autocomplete=new-password type=password id=repetir required></label><p><label><input type=checkbox id=waConsent> Quero receber pelo WhatsApp comercial informado uma confirmação da Reúna quando a assinatura for ativada, com o nome e a logo da empresa, se disponível. Sou responsável por esse número. Opcional. Para parar, responda SAIR.</label></p><p><label><input type=checkbox id=aceite> Autorizo a Reúna a receber este briefing por e-mail e armazená-lo para avaliar o pedido, personalizar a agenda e entrar em contato. Tenho permissão para usar as imagens e li o <a target=_blank href="/privacidade">aviso de privacidade</a>.</label></p>')
  }else if(k==='services'){
  if(!rows().length)add()
  idx=Math.min(rows().length-1,idx)

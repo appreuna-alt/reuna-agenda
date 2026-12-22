@@ -1,0 +1,185 @@
+import {createHmac,randomBytes,timingSafeEqual} from 'node:crypto'
+import {interpret,talk} from './conversa.mjs'
+
+const hour=3600000
+const digits=s=>/^\d{5,25}$/.test(s||'')
+const stop=/^(sair|stop|parar|descadastrar)$/i
+export function brazil(value){
+ const d=String(value||'').replace(/\D/g,'')
+ const n=d.length<=11?'55'+d:d
+ return /^55[1-9]\d[2-9]\d{7,8}$/.test(n)?n:''
+}
+export function whatsapp(deps,env=process.env,request=fetch){
+ const {db,one,all,run,tx,check,digest,clock,recurring}=deps
+ db.exec(`CREATE TABLE IF NOT EXISTS wa_welcome(company INTEGER PRIMARY KEY REFERENCES pedidos(company),phone TEXT,consent_at INTEGER,stage TEXT DEFAULT 'aguardando',mid TEXT,updated INTEGER);
+ CREATE TABLE IF NOT EXISTS wa_stop(phone TEXT PRIMARY KEY);
+ CREATE TABLE IF NOT EXISTS wa_links(uid INTEGER PRIMARY KEY,company INTEGER,hash TEXT UNIQUE,expires INTEGER);
+ CREATE TABLE IF NOT EXISTS wa_people(company INTEGER,sender TEXT,uid INTEGER,state TEXT,until_ms INTEGER,mode TEXT,PRIMARY KEY(company,sender),UNIQUE(company,uid));
+ CREATE TABLE IF NOT EXISTS wa_events(id TEXT PRIMARY KEY,channel TEXT,company INTEGER,sender TEXT,name TEXT,body TEXT,ts INTEGER,stage TEXT,reply TEXT,mid TEXT);
+ CREATE INDEX IF NOT EXISTS wa_queue ON wa_events(stage,ts);
+ CREATE INDEX IF NOT EXISTS wa_contact ON wa_events(company,sender,ts);`)
+ const channels=new Map(),bySlug=new Map()
+ let central
+ const ready=env.WA_APP_SECRET?.length>=16&&env.WA_VERIFY_TOKEN?.length>=24&&/^v\d+\.\d+$/.test(env.WA_VERSION||'')
+ try{
+  for(const c of JSON.parse(env.WA_CHANNELS||'[]')){
+   if([...channels.values()].some(x=>x.phone===c.phone)||!digits(c.id)||!digits(c.waba)||typeof c.id!=='string'||typeof c.waba!=='string'||!c.slug||!env[c.tokenEnv]||!/^WA_TOKEN_[A-Z0-9_]+$/.test(c.tokenEnv)||channels.has(c.id)||bySlug.has(c.slug)||!/^\d{8,15}$/.test(c.phone))throw Error()
+   channels.set(c.id,c);bySlug.set(c.slug,c)
+  }
+  central=bySlug.get('@reuna')
+ }catch{channels.clear();bySlug.clear();console.error('Confira WA_CHANNELS')}
+ const channel=slug=>ready&&bySlug.get(slug)
+ const summary=cid=>{
+  const slug=one('SELECT slug FROM companies WHERE id=?',cid)?.slug
+  const ch=channel(slug)
+  return {owner:one('SELECT owner FROM pedidos WHERE company=?',cid)?.owner?.split(/\s+/)[0]||'',phone:ch?.phone||'',ai:!!(ch&&env.OPENAI_API_KEY&&env.REUNA_WA_MODEL),welcome:one('SELECT stage FROM wa_welcome WHERE company=?',cid)?.stage||'sem autorização',
+   central:!!(ready&&central&&env.WA_TEMPLATE_TEXT),human:all("SELECT sender FROM wa_people WHERE company=? AND mode='human'",cid).map(r=>r.sender),
+   errors:one("SELECT count(*) n FROM wa_events WHERE company=? AND stage IN ('falha','incerto','failed')",cid).n}
+ }
+ function link(cid,uid){
+  const {phone}=summary(cid);check(phone,'WhatsApp indisponível.',409)
+  const code=randomBytes(16).toString('hex')
+  run('INSERT OR REPLACE INTO wa_links VALUES(?,?,?,?)',uid,cid,digest(code),Date.now()+600000)
+  return {url:'https://wa.me/'+phone+'?text=Vincular%20'+code}
+ }
+ function consent(cid,number){
+  const phone=brazil(number);check(phone,'Confira o WhatsApp com DDD para receber a ativação.',400)
+  run('INSERT INTO wa_welcome(company,phone,consent_at) VALUES(?,?,?)',cid,phone,Date.now())
+ }
+ function activate(cid){
+  if(one('SELECT active FROM companies WHERE id=?',cid)?.active&&recurring.view(cid).status==='Em dia')
+   run("UPDATE wa_welcome SET stage=?,updated=? WHERE company=? AND stage='aguardando'",ready&&central&&env.WA_TEMPLATE_TEXT?'fila':'desconectado',Date.now(),cid)
+ }
+ async function graph(ch,path,body){
+  const media=body instanceof FormData
+  const response=await request('https://graph.facebook.com/'+env.WA_VERSION+'/'+ch.id+'/'+path,{method:'POST',redirect:'error',signal:AbortSignal.timeout(12000),headers:{Authorization:'Bearer '+env[ch.tokenEnv],...media?{}:{'Content-Type':'application/json'}},body:media?body:JSON.stringify(body)})
+  if(!response.ok)throw Object.assign(Error('Meta'),{confirmed:true})
+  return response.json()
+ }
+ async function send(ch,to,content){
+  const body=await graph(ch,'messages',{messaging_product:'whatsapp',recipient_type:'individual',to,...content})
+  const id=body.messages?.[0]?.id
+  if(!id)throw Error('Sem recibo')
+  return id
+ }
+ const allowed=w=>one("SELECT 1 FROM wa_welcome w JOIN companies c ON c.id=w.company WHERE w.company=? AND c.active=1 AND w.stage='incerto' AND NOT EXISTS(SELECT 1 FROM wa_stop WHERE phone=w.phone)",w.company)&&recurring.view(w.company).status==='Em dia'
+ async function welcome(w){
+  if(!run("UPDATE wa_welcome SET stage='incerto' WHERE company=? AND stage='fila'",w.company).changes)return
+  try{
+   if(!allowed(w)||Date.now()-w.updated>24*hour){run("UPDATE wa_welcome SET stage='suprimido' WHERE company=?",w.company);return}
+   const c=JSON.parse(w.cfg),components=[]
+   let template=env.WA_TEMPLATE_TEXT
+   if(c.logo&&env.WA_TEMPLATE_IMAGE){
+    const [head,data]=c.logo.split(','),png=head.includes('png'),type=png?'image/png':'image/jpeg'
+    const form=new FormData()
+    form.set('messaging_product','whatsapp');form.set('type',type)
+    form.set('file',new Blob([Buffer.from(data,'base64')],{type}),png?'logo.png':'logo.jpg')
+    try{
+     const image=await graph(central,'media',form)
+     if(image.id){components.push({type:'header',parameters:[{type:'image',image:{id:image.id}}]});template=env.WA_TEMPLATE_IMAGE}
+    }catch{/* O texto aprovado funciona sem mídia. */}
+   }
+   const h=clock()
+   components.push({type:'body',parameters:[h<720?'Bom dia':h<1080?'Boa tarde':'Boa noite',w.owner.trim().split(/\s+/)[0],c.name].map(v=>({type:'text',text:v.replace(/\s+/g,' ')}))})
+   if(!allowed(w)){run("UPDATE wa_welcome SET stage='suprimido' WHERE company=?",w.company);return}
+   const mid=await send(central,w.phone,{type:'template',template:{name:template,language:{code:'pt_BR'},components}})
+   run("UPDATE wa_welcome SET stage='aceito',mid=? WHERE company=?",mid,w.company)
+  }catch(e){if(e.confirmed)run("UPDATE wa_welcome SET stage='falha' WHERE company=?",w.company)}
+ }
+ function ingest(body){
+  if(body.object!=='whatsapp_business_account')return
+  for(const entry of body.entry||[])for(const change of entry.changes||[]){
+   const v=change.value,ch=channels.get(v?.metadata?.phone_number_id)
+   if(change.field!=='messages'||!ch||ch.waba!==entry.id)continue
+   const co=ch===central?{id:0}:one('SELECT id FROM companies WHERE active=1 AND slug=?',ch.slug)
+   if(!co)continue
+   for(const st of v.statuses||[]){
+    if(!['sent','delivered','read','failed'].includes(st.status)||!st.id)continue
+    const table=ch===central?'wa_welcome':'wa_events'
+    run("UPDATE "+table+" SET stage=? WHERE mid=? AND (stage='aceito' OR stage='sent' OR (stage='delivered' AND ?='read'))"+(ch===central?'':' AND company=?'),st.status,st.id,st.status,...ch===central?[]:[co.id])
+   }
+   for(const m of v.messages||[]){
+    const ts=Number(m.timestamp)*1000
+    if(!/^\d{8,15}$/.test(m.from)||typeof m.id!=='string'||!m.id||!Number.isSafeInteger(ts)||ts<Date.now()-23*hour||ts>Date.now()+300000)continue
+    const text=String(m.text?.body||'').trim().slice(0,600)
+    const name=String(v.contacts?.find(a=>a.wa_id===m.from)?.profile?.name||'').trim().slice(0,65)
+    run("INSERT OR IGNORE INTO wa_events VALUES(?,?,?,?,?,?,?,'nova',NULL,NULL)",m.id,ch.id,co.id,m.from,name,text,ts)
+   }
+  }
+ }
+ async function processEvent(e){
+  const ch=channels.get(e.channel)
+  const company=()=>one('SELECT cfg FROM companies WHERE id=? AND active=1 AND slug=?',e.company,ch?.slug||'')
+  const valid=()=>ch&&Date.now()-e.ts<23*hour&&(ch===central?!e.company:company())
+  const finish=stage=>run('UPDATE wa_events SET stage=?,body=NULL,name=NULL,reply=NULL WHERE id=?',stage,e.id)
+  if(!valid())return finish('expirado')
+  let reply=e.reply
+  if(e.stage==='nova'){
+   let action='menu'
+   const person=one('SELECT * FROM wa_people WHERE company=? AND sender=?',e.company,e.sender)
+   const limited=one('SELECT count(*) n FROM wa_events WHERE company=? AND sender=? AND ts>?',e.company,e.sender,Date.now()-60000).n>25
+   if(limited&&!stop.test(e.body))return finish('limite')
+   if(ch!==central&&(!person||person.mode==='auto'&&(!JSON.parse(person.state).step||person.until_ms<Date.now()))&&e.body&&!/^(\d+|menu|vincular |confirmar |sair|parar|stop|voltar|descadastrar)/i.test(e.body))
+    action=await interpret(e.body,JSON.parse(company().cfg),env,request)
+   if(!valid())return finish('expirado')
+   const record=answer=>{
+    run("UPDATE wa_events SET stage=?,body=NULL,name=NULL,reply=? WHERE id=?",answer?'resposta':'encerrado',answer||null,e.id)
+    return answer
+   }
+   try{
+    reply=tx(()=>{
+     if(ch===central){
+      if(stop.test(e.body)){run('INSERT OR IGNORE INTO wa_stop VALUES(?)',e.sender);return record('Avisos da Reúna desativados. Envie VOLTAR para permitir novos avisos.')}
+      if(/^voltar$/i.test(e.body))run('DELETE FROM wa_stop WHERE phone=?',e.sender)
+      if(one('SELECT 1 FROM wa_stop WHERE phone=?',e.sender))return record('')
+      return record('Sou a assistente virtual da Reúna. Acesse https://reuna-central.onrender.com/empresa com o e-mail do briefing. Para falar com a equipe, use Suporte no painel ou appreuna@gmail.com. Digite SAIR para parar.')
+     }
+     return record(talk(deps,{cid:e.company,c:JSON.parse(company().cfg),from:e.sender,text:e.body,action,name:e.name}))
+    })
+   }catch(err){
+    if(![400,404,409].includes(err.code))throw err
+    reply=tx(()=>{run("UPDATE wa_people SET state='{}' WHERE company=? AND sender=?",e.company,e.sender);return record(err.message+' Envie MENU para recomeçar.')})
+   }
+  }
+  if(!reply||!valid())return
+  finish('incerto')
+  try{
+   const mid=await send(ch,e.sender,{type:'text',text:{body:reply.slice(0,4096),preview_url:false}})
+   run("UPDATE wa_events SET stage='aceito',mid=? WHERE id=?",mid,e.id)
+  }catch(err){if(err.confirmed)finish('falha')}
+ }
+ let busy=false
+ async function drain(){
+  if(busy)return
+  busy=true
+  try{
+   run('DELETE FROM wa_events WHERE ts<?',Date.now()-7*24*hour)
+   run('DELETE FROM wa_links WHERE expires<?',Date.now())
+   run("UPDATE wa_people SET state='{}' WHERE until_ms<? AND state<>'{}'",Date.now())
+   if(!ready)return
+   if(central&&env.WA_TEMPLATE_TEXT)for(const w of all("SELECT w.*,p.owner,c.cfg FROM wa_welcome w JOIN pedidos p USING(company) JOIN companies c ON c.id=w.company WHERE w.stage='fila' LIMIT 5"))await welcome(w)
+   for(const e of all("SELECT * FROM wa_events WHERE stage IN ('nova','resposta') ORDER BY rowid LIMIT 25")){
+    try{await processEvent(e)}catch{run("UPDATE wa_events SET stage='falha',body=NULL,name=NULL,reply=NULL WHERE id=?",e.id)}
+   }
+  }catch{console.error('Falha na fila WhatsApp')}finally{busy=false}
+ }
+ async function handle(req,res){
+  const end=code=>res.writeHead(code).end()
+  if(!ready||!channels.size)return end(503)
+  if(req.method==='GET'){
+   const q=new URL(req.url,'https://localhost').searchParams
+   if(q.get('hub.mode')!=='subscribe'||q.get('hub.verify_token')!==env.WA_VERIFY_TOKEN||!/^\d+$/.test(q.get('hub.challenge')||''))return end(403)
+   return res.writeHead(200,{'Content-Type':'text/plain'}).end(q.get('hub.challenge'))
+  }
+  if(req.method!=='POST')return end(405)
+  const sig=req.headers['x-hub-signature-256']
+  if(!/^sha256=[a-f0-9]{64}$/.test(sig||''))return end(401)
+  let size=0,parts=[]
+  for await(const chunk of req){size+=chunk.length;if(size>1048576)return end(413);parts.push(chunk)}
+  const raw=Buffer.concat(parts)
+  if(!timingSafeEqual(createHmac('sha256',env.WA_APP_SECRET).update(raw).digest(),Buffer.from(sig.slice(7),'hex')))return end(401)
+  try{tx(()=>ingest(JSON.parse(raw)))}catch{return end(503)}
+  end(200);setImmediate(drain)
+ }
+ return {handle,drain,activate,link,consent,summary,configured:!!(ready&&central&&env.WA_TEMPLATE_TEXT)}
+}
