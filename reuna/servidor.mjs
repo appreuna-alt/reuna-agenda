@@ -137,11 +137,13 @@ if(sendMail){
 const price=[149,299,499],monthly=[69.9,129.9,249.9]
 
 const onChange=id=>gate.sync(id)
-const recurring=billing({db,one,all,run,tx,monthly,onChange,trial:{
+const reactivation={
+ reactivation:true,
  fingerprint:'f60089f9b5d83a06df5fc5fdf59fc760bec874a029754b51bba2943fe9848243',
  expires:Date.parse('2026-12-22T23:34:00-03:00')
-}})
-const paid=payments({db,one,run,tx,latest,subscribe,price,monthly,token:process.env.KIWIFY_WEBHOOK_TOKEN,mail:outbox,recurring,onChange})
+}
+const recurring=billing({db,one,all,run,tx,monthly,onChange,trial:reactivation})
+const paid=payments({db,one,run,tx,latest,subscribe,price,monthly,trial:{...reactivation,expires:Date.parse('2026-12-22T23:05:00-03:00')},token:process.env.KIWIFY_WEBHOOK_TOKEN,mail:outbox,recurring,onChange})
 const gate=access({db,one,all,run,tx,latest,subscribe,recurring})
 gate.sweep(true)
 setInterval(()=>{try{gate.sweep()}catch{console.error('Falha ao conferir vencimentos')}},15000).unref()

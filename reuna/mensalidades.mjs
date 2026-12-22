@@ -54,7 +54,9 @@ export function billing({db,one,all,run,tx,monthly,trial,onChange=()=>{},now=Dat
     if(e.order_status!=='paid'||sub.status&&sub.status!=='active'||sub.customer_access?.has_access===false||!end)return record('Conferir período pago')
     // A segunda notificação da mesma cobrança não constitui uma renovação.
     if(prior?.oid===oid && prior.amount===559 && amount===559 && prior.paid)return record('Cobrança já registrada',0)
-    const firstDiscount=amount===559 && p.plan===0 && !prev && !prior &&
+    const firstDiscount=amount===559 && p.plan===0 && !prior &&
+     (trial?.reactivation ? prev?.status==='Reembolsada' && prev.amount===559 &&
+      one('SELECT count(*) n FROM recurring WHERE company=?',p.company).n===1 : !prev) &&
      ['order_approved','compra_aprovada'].includes(kind) && e.Commissions.currency==='BRL' &&
      now()<trial?.expires &&
      (!Array.isArray(sub.charges?.completed)||sub.charges.completed.length<=1) &&

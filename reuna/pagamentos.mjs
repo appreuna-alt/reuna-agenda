@@ -35,6 +35,8 @@ export function payments({db,one,run,tx,latest,subscribe,price,monthly,token,mai
     const current=latest(p.company)
     const discounted=amount===745 && p.plan===0 && e.Commissions.currency==='BRL' &&
      Date.now()<trial?.expires &&
+     (!trial.reactivation || (current?.reason==='Implantação reembolsada' &&
+       one("SELECT count(*) n FROM setup_paid WHERE company=? AND result='Implantação reembolsada'",p.company).n===1)) &&
      createHash('sha256').update(ref+'|'+p.contact).digest('hex')===trial.fingerprint &&
      !one("SELECT 1 FROM setup_paid WHERE company=? AND result='ativada'",p.company)
     if(e.Customer?.email?.trim?.().toLowerCase()!==p.contact)result='E-mail divergente'
