@@ -1,6 +1,6 @@
-import {createHmac,timingSafeEqual} from 'node:crypto'
+import {createHash,createHmac,timingSafeEqual} from 'node:crypto'
 const product='6d9e1fb0-fd01-11f1-848b-51a5152e16dd'
-export function payments({db,one,run,tx,latest,subscribe,price,monthly,token,mail}){
+export function payments({db,one,run,tx,latest,subscribe,price,monthly,token,mail,trial}){
  db.exec(`CREATE TABLE IF NOT EXISTS setup_paid(
  order_id TEXT PRIMARY KEY, company INTEGER REFERENCES pedidos(company), result TEXT NOT NULL, at INTEGER NOT NULL);
  CREATE UNIQUE INDEX IF NOT EXISTS one_activation ON setup_paid(company) WHERE result='ativada';`)
@@ -18,8 +18,12 @@ export function payments({db,one,run,tx,latest,subscribe,price,monthly,token,mai
    let result='Sem referência'
    if(p){
     const current=latest(p.company)
+    const discounted=amount===745 && p.plan===0 && e.Commissions.currency==='BRL' &&
+     Date.now()<trial?.expires &&
+     createHash('sha256').update(ref+'|'+p.contact).digest('hex')===trial.fingerprint &&
+     !one("SELECT 1 FROM setup_paid WHERE company=? AND result='ativada'",p.company)
     if(e.Customer?.email?.trim?.().toLowerCase()!==p.contact)result='E-mail divergente'
-    else if(!Number.isSafeInteger(amount)||amount!==price[p.plan]*100||e.Commissions?.currency&&e.Commissions.currency!=='BRL')result='Verificar valor'
+    else if(!Number.isSafeInteger(amount)||(!discounted&&amount!==price[p.plan]*100)||e.Commissions?.currency&&e.Commissions.currency!=='BRL')result='Verificar valor'
     else if(current?.status!=='Pausada'||current.reason!=='Em análise'||one('SELECT active FROM companies WHERE id=?',p.company).active)result='Conferir pagamento adicional'
     else {
      run('UPDATE companies SET active=1 WHERE id=?',p.company)
