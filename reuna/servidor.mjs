@@ -190,9 +190,10 @@ tx(()=>{
 const planFor=c=>Math.max(c.team.length>4?2:c.team.length>1?1:0,c.services.length>20?2:c.services.length>10?1:0)
 const working=c=>c.team.filter((_,i)=>!c.people?.[i]?.off).length
 // Quem já está na agenda nunca é bloqueado, mesmo acima do limite do plano.
+// teamMax guarda esse tamanho, para a pessoa retirada poder voltar.
 function teamLimit(cid,c){
  const order=one('SELECT plan FROM pedidos WHERE company=?',cid),fee=latest(cid)?.fee||0
- return Math.max(working(c),[1,4,10][order?order.plan:fee>=24990?2:fee>=12990?1:0])
+ return Math.max(working(c),c.teamMax||0,[1,4,10][order?order.plan:fee>=24990?2:fee>=12990?1:0])
 }
 function checkoutURL(plan,kind,ref){
  const url=one('SELECT url FROM offers WHERE plan=? AND kind=?',plan,kind)?.url
@@ -400,6 +401,7 @@ async function api(req,res,role,op,b){
  check(b.rows.length<=max,'Seu plano atende até '+max+(max===1?' pessoa':' pessoas')+'. Para aumentar, fale com a Reúna.',409)
  let next
  try{next=editTeam(c,b.rows)}catch{check(false,'Confira os nomes, que não podem se repetir. Cada pessoa precisa de um serviço, e cada serviço precisa de alguém.',400)}
+ next.teamMax=max
  const held=all("SELECT svc,staff,day,start FROM bookings WHERE company=? AND status='marcado' AND day>=? ORDER BY day,start",cid,today()).filter(x=>!staffFor(next,x.svc).includes(x.staff))
  if(held.length){const x=held[0];check(false,c.team[x.staff]+' ainda tem '+c.services[x.svc].title+' marcado para '+x.day.split('-').reverse().join('/')+' às '+time(x.start)+(held.length>1?' e mais '+(held.length-1)+' reserva(s) afetada(s)':'')+'. Conclua, cancele ou peça à cliente para remarcar antes.',409)}
  run('UPDATE companies SET cfg=? WHERE id=?',JSON.stringify(next),cid);audit(op,cid);return {ok:true}
