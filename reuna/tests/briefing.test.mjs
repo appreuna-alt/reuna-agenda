@@ -255,8 +255,8 @@ test('Três planos, envio sem senha e acesso real por sessão após vencimentos,
    for(let i=0;i<30&&read.prepare("SELECT 1 FROM wa_events WHERE id=? AND stage IN ('nova','resposta')").get(mid);i++)await new Promise(r=>setTimeout(r,5))
    return waCalls.slice(before)[0]?.text?.body||''
   }
-  async function echo(id,type='text',waba='12345'){
-   const value={metadata:{phone_number_id:id},message_echoes:[{from:'5527',to:'+'+sender,id:randomUUID(),timestamp:String(Math.floor(Date.now()/1000)),type}]}
+  async function echo(id,type='text',waba='12345',recipient=sender){
+   const value={metadata:{phone_number_id:id},message_echoes:[{from:'5527',to:'+'+recipient,id:randomUUID(),timestamp:String(Math.floor(Date.now()/1000)),type}]}
    const raw=JSON.stringify({object:'whatsapp_business_account',entry:[{id:waba,changes:[{field:'smb_message_echoes',value}]}]})
    const code=await new Promise((ok,no)=>{
     const req=http.request({hostname:'127.0.0.1',port:server.address().port,path:'/whatsapp',method:'POST',headers:{host:'127.0.0.1:0','x-hub-signature-256':'sha256='+createHmac('sha256',token).update(raw).digest('hex')}},r=>{r.resume();r.on('end',()=>ok(r.statusCode))})
@@ -299,13 +299,22 @@ test('Três planos, envio sem senha e acesso real por sessão após vencimentos,
   await echo('11111','text','99999');assert.match(await event('oi'),/Escolha o serviço/);await event('menu')
   await echo('11111');assert.equal(await event('oi'),'');assert.equal(await event('1'),'')
   assert.deepEqual((await state()).whatsapp.human,[])
+  assert.equal(await event('oi','11111',randomUUID(),token,null,{from:'552799992345'}),'','Pausa no salão sem nono dígito')
   assert.match(await event('menu'),/assistente virtual/)
+  await echo('11111','text','12345','552799992345')
+  assert.equal(await event('oi'),'','Pausa quando o eco chega sem o nono dígito')
+  assert.match(await event('menu'),/assistente virtual/)
+  assert.match(await event('oi'),/Escolha o serviço/);await event('menu')
+  await echo('11111')
+  assert.match(await event('SAIR'),/desligado/)
+  assert.match(await event('VOLTAR'),/assistente virtual/)
   await echo('11111');db2(d=>d.exec("UPDATE wa_people SET until_ms=1 WHERE mode='phone'"))
   assert.match(await event('oi'),/Escolha o serviço/);await event('menu')
   // Número central: mesma pausa, e SAIR vale com ou sem o nono dígito
   const central=JSON.parse(process.env.WA_CHANNELS).find(x=>x.slug==='@reuna').id
   assert.match(await event('oi',central),/assistente virtual da Reúna/)
   await echo(central);assert.equal(await event('oi',central),'')
+  assert.equal(await event('oi',central,randomUUID(),token,null,{from:'552799992345'}),'','Pausa do celular com DDD sem nono dígito')
   db2(d=>d.exec("UPDATE wa_people SET until_ms=1 WHERE mode='phone'"))
   assert.match(await event('SAIR',central,randomUUID(),token,null,{from:'552799992345'}),/desativados/)
   assert.equal(await event('oi',central),'')

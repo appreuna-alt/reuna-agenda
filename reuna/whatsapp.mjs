@@ -121,10 +121,17 @@ export function whatsapp(deps,env=process.env,request=fetch){
  }
  async function processEvent(e){
   const ch=channels.get(e.channel)
+  // Equiparar formatos apenas para silenciar respostas. Nunca compartilhar login, histórico ou ações.
+  const full=mobile(e.sender)
+  const short=/^55\d\d9[6-9]\d{7}$/.test(full)?full.slice(0,4)+full.slice(5):full
+  const paused=()=>!!one("SELECT 1 FROM wa_people WHERE company=? AND sender IN (?,?) AND mode='phone' AND until_ms>?",e.company,full,short,Date.now())
+  const resume=ch!==central&&/^(menu|voltar|reativar)$/i.test(e.body)
+  const command=resume||stop.test(e.body)||/^voltar$/i.test(e.body)
   const company=()=>one('SELECT cfg FROM companies WHERE id=? AND active=1 AND slug=?',e.company,ch?.slug||'')
   const valid=()=>ch&&Date.now()-e.ts<23*hour&&(ch===central?!e.company:company())
   const finish=stage=>run('UPDATE wa_events SET stage=?,body=NULL,name=NULL,reply=NULL WHERE id=?',stage,e.id)
   if(!valid())return finish('expirado')
+  if(!command&&paused())return finish('encerrado')
   let reply=e.reply
   if(e.stage==='nova'){
    let action='menu'
@@ -134,6 +141,7 @@ export function whatsapp(deps,env=process.env,request=fetch){
    if(ch!==central&&(!person||person.mode==='auto'&&(!JSON.parse(person.state).step||person.until_ms<Date.now()))&&e.body&&!/^(\d+|menu|vincular |confirmar |sair|parar|stop|voltar|descadastrar)/i.test(e.body))
     action=await interpret(e.body,JSON.parse(company().cfg),env,request)
    if(!valid())return finish('expirado')
+   if(!command&&paused())return finish('encerrado')
    const record=answer=>{
     run("UPDATE wa_events SET stage=?,body=NULL,name=NULL,reply=? WHERE id=?",answer?'resposta':'encerrado',answer||null,e.id)
     return answer
@@ -146,7 +154,9 @@ export function whatsapp(deps,env=process.env,request=fetch){
       if(one('SELECT 1 FROM wa_stop WHERE phone IN (?,?)',e.sender,mobile(e.sender))||person?.mode==='phone')return record('')
       return record('Sou a assistente virtual da Reúna. Acesse https://reuna-central.onrender.com/empresa com o e-mail do briefing. Para falar com a equipe, use Suporte no painel ou appreuna@gmail.com. Digite SAIR para parar.')
      }
-     return record(talk(deps,{cid:e.company,c:JSON.parse(company().cfg),from:e.sender,text:e.body,action,name:e.name}))
+     const answer=talk(deps,{cid:e.company,c:JSON.parse(company().cfg),from:e.sender,text:e.body,action,name:e.name})
+     if(resume&&answer)run("UPDATE wa_people SET mode='auto' WHERE company=? AND sender IN (?,?) AND mode='phone'",e.company,full,short)
+     return record(answer)
     })
    }catch(err){
     if(![400,404,409].includes(err.code))throw err
