@@ -165,12 +165,13 @@ export function whatsapp(deps,env=process.env,request=fetch){
  }
  async function handle(req,res){
   const end=code=>res.writeHead(code).end()
-  if(!ready||!channels.size)return end(503)
   if(req.method==='GET'){
+   if(!(env.WA_VERIFY_TOKEN?.length>=24))return end(503)
    const q=new URL(req.url,'https://localhost').searchParams
    if(q.get('hub.mode')!=='subscribe'||q.get('hub.verify_token')!==env.WA_VERIFY_TOKEN||!/^\d+$/.test(q.get('hub.challenge')||''))return end(403)
-   return res.writeHead(200,{'Content-Type':'text/plain'}).end(q.get('hub.challenge'))
+   return res.writeHead(200,{'Content-Type':'text/plain','Cache-Control':'no-store'}).end(q.get('hub.challenge'))
   }
+  if(!ready||!channels.size)return end(503)
   if(req.method!=='POST')return end(405)
   const sig=req.headers['x-hub-signature-256']
   if(!/^sha256=[a-f0-9]{64}$/.test(sig||''))return end(401)
