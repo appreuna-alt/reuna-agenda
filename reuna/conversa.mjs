@@ -43,7 +43,7 @@ export function talk({one,all,run,slots,today,plus,clock,reservation,addUser,dig
  if(/^(sair|parar|stop|descadastrar)$/.test(q))return save({},'Atendimento automático desligado. Digite VOLTAR para reativar.','off')
  if(q==='voltar'||q==='reativar')return home()
  if(row?.mode==='off')return ''
- if(row?.mode==='human'&&q!=='menu')return ''
+ if(['human','phone'].includes(row?.mode)&&q!=='menu')return ''
  if(/\b(humano|atendente|pessoa|equipe)\b/.test(q)||q==='6'&&!s.step)return save({},'Avisei a equipe de '+c.name+'. Digite MENU para voltar ao atendimento automático.','human')
  if(q==='menu'||q==='nao'||q==='desistir')return home()
  if(q.startsWith('vincular ')){

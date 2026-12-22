@@ -4,6 +4,8 @@ import {interpret,talk} from './conversa.mjs'
 const hour=3600000
 const digits=s=>/^\d{5,25}$/.test(s||'')
 const stop=/^(sair|stop|parar|descadastrar)$/i
+// A Meta pode informar celulares do Brasil sem o nono dígito.
+export const mobile=p=>/^55\d\d[6-9]\d{7}$/.test(p)?p.slice(0,4)+'9'+p.slice(4):p
 export function brazil(value){
  const d=String(value||'').replace(/\D/g,'')
  const n=d.length<=11?'55'+d:d
@@ -62,7 +64,7 @@ export function whatsapp(deps,env=process.env,request=fetch){
   if(!id)throw Error('Sem recibo')
   return id
  }
- const allowed=w=>one("SELECT 1 FROM wa_welcome w JOIN companies c ON c.id=w.company WHERE w.company=? AND c.active=1 AND w.stage='incerto' AND NOT EXISTS(SELECT 1 FROM wa_stop WHERE phone=w.phone)",w.company)&&recurring.view(w.company).status==='Em dia'
+ const allowed=w=>one("SELECT 1 FROM wa_welcome w JOIN companies c ON c.id=w.company WHERE w.company=? AND c.active=1 AND w.stage='incerto'",w.company)&&!one('SELECT 1 FROM wa_stop WHERE phone IN (?,?)',w.phone,mobile(w.phone))&&recurring.view(w.company).status==='Em dia'
  async function welcome(w){
   if(!run("UPDATE wa_welcome SET stage='incerto' WHERE company=? AND stage='fila'",w.company).changes)return
   try{
@@ -90,16 +92,26 @@ export function whatsapp(deps,env=process.env,request=fetch){
   if(body.object!=='whatsapp_business_account')return
   for(const entry of body.entry||[])for(const change of entry.changes||[]){
    const v=change.value,ch=channels.get(v?.metadata?.phone_number_id)
-   if(change.field!=='messages'||!ch||ch.waba!==entry.id)continue
+   if(!['messages','smb_message_echoes'].includes(change.field)||!ch||ch.waba!==entry.id)continue
    const co=ch===central?{id:0}:one('SELECT id FROM companies WHERE active=1 AND slug=?',ch.slug)
    if(!co)continue
+   if(change.field==='smb_message_echoes'){
+    // Alguém respondeu pelo WhatsApp Business do celular. O robô espera 12 horas.
+    for(const m of v.message_echoes||[]){
+     const to=String(m.to||'').replace(/\D/g,''),ts=Number(m.timestamp)*1000
+     if(!/^\d{8,15}$/.test(to)||['revoke','edit','reaction'].includes(m.type)||!(ts>Date.now()-hour))continue
+     run("INSERT INTO wa_people VALUES(?,?,NULL,'{}',?,'phone') ON CONFLICT(company,sender) DO UPDATE SET state='{}',until_ms=excluded.until_ms,mode='phone' WHERE mode IN ('auto','phone')",co.id,to,Date.now()+12*hour)
+     run("UPDATE wa_events SET stage='encerrado',body=NULL,name=NULL,reply=NULL WHERE company=? AND sender=? AND stage IN ('nova','resposta')",co.id,to)
+    }
+    continue
+   }
    for(const st of v.statuses||[]){
     if(!['sent','delivered','read','failed'].includes(st.status)||!st.id)continue
-    const table=ch===central?'wa_welcome':'wa_events'
-    run("UPDATE "+table+" SET stage=? WHERE mid=? AND (stage='aceito' OR stage='sent' OR (stage='delivered' AND ?='read'))"+(ch===central?'':' AND company=?'),st.status,st.id,st.status,...ch===central?[]:[co.id])
+    for(const table of ch===central?['wa_welcome','wa_events']:['wa_events'])run("UPDATE "+table+" SET stage=? WHERE mid=? AND (stage='aceito' OR stage='sent' OR (stage='delivered' AND ?='read'))"+(table==='wa_welcome'?'':' AND company=?'),st.status,st.id,st.status,...table==='wa_welcome'?[]:[co.id])
    }
    for(const m of v.messages||[]){
     const ts=Number(m.timestamp)*1000
+    if(['reaction','system','unsupported'].includes(m.type))continue
     if(!/^\d{8,15}$/.test(m.from)||typeof m.id!=='string'||!m.id||!Number.isSafeInteger(ts)||ts<Date.now()-23*hour||ts>Date.now()+300000)continue
     const text=String(m.text?.body||'').trim().slice(0,600)
     const name=String(v.contacts?.find(a=>a.wa_id===m.from)?.profile?.name||'').trim().slice(0,65)
@@ -129,9 +141,9 @@ export function whatsapp(deps,env=process.env,request=fetch){
    try{
     reply=tx(()=>{
      if(ch===central){
-      if(stop.test(e.body)){run('INSERT OR IGNORE INTO wa_stop VALUES(?)',e.sender);return record('Avisos da Reúna desativados. Envie VOLTAR para permitir novos avisos.')}
-      if(/^voltar$/i.test(e.body))run('DELETE FROM wa_stop WHERE phone=?',e.sender)
-      if(one('SELECT 1 FROM wa_stop WHERE phone=?',e.sender))return record('')
+      if(stop.test(e.body)){run('INSERT OR IGNORE INTO wa_stop VALUES(?)',mobile(e.sender));return record('Avisos da Reúna desativados. Envie VOLTAR para permitir novos avisos.')}
+      if(/^voltar$/i.test(e.body))run('DELETE FROM wa_stop WHERE phone IN (?,?)',e.sender,mobile(e.sender))
+      if(one('SELECT 1 FROM wa_stop WHERE phone IN (?,?)',e.sender,mobile(e.sender))||person?.mode==='phone')return record('')
       return record('Sou a assistente virtual da Reúna. Acesse https://reuna-central.onrender.com/empresa com o e-mail do briefing. Para falar com a equipe, use Suporte no painel ou appreuna@gmail.com. Digite SAIR para parar.')
      }
      return record(talk(deps,{cid:e.company,c:JSON.parse(company().cfg),from:e.sender,text:e.body,action,name:e.name}))
@@ -156,6 +168,7 @@ export function whatsapp(deps,env=process.env,request=fetch){
    run('DELETE FROM wa_events WHERE ts<?',Date.now()-7*24*hour)
    run('DELETE FROM wa_links WHERE expires<?',Date.now())
    run("UPDATE wa_people SET state='{}' WHERE until_ms<? AND state<>'{}'",Date.now())
+   run("UPDATE wa_people SET mode='auto' WHERE mode='phone' AND until_ms<?",Date.now())
    if(!ready)return
    if(central&&env.WA_TEMPLATE_TEXT)for(const w of all("SELECT w.*,p.owner,c.cfg FROM wa_welcome w JOIN pedidos p USING(company) JOIN companies c ON c.id=w.company WHERE w.stage='fila' LIMIT 5"))await welcome(w)
    for(const e of all("SELECT * FROM wa_events WHERE stage IN ('nova','resposta') ORDER BY rowid LIMIT 25")){

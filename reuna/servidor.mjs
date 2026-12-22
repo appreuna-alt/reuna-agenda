@@ -476,15 +476,16 @@ const server=http.createServer(async(req,res)=>{
  if(path==='/whatsapp')return await wa.handle(req,res)
  if(['/kiwify','/kiwify/mensalidade'].includes(path)&&req.method==='POST')return await paid.handle(req,res)
  if(req.method==='GET'){
+ const icons=[192,512].map(n=>({src:'/publico/Icone-'+n+'.png',sizes:n+'x'+n,type:'image/png'}))
  if(path==='/avisos.js'||path==='/gestao.js'){res.setHeader('Content-Type','text/javascript');return res.end(fs.readFileSync(root+path.slice(1)))}
  if(path==='/cliente.webmanifest'){
  const slug=new URL(req.url,origin).searchParams.get('empresa')||''
  res.setHeader('Content-Type','application/manifest+json')
- return res.end(JSON.stringify({name:'Reúna Agenda',short_name:'Agenda',start_url:'/cliente?empresa='+encodeURIComponent(slug),scope:'/cliente',display:'standalone',theme_color:'#4455de',icons:[{src:'/publico/Favicon.svg',sizes:'any',type:'image/svg+xml'}]}))
+ return res.end(JSON.stringify({name:'Reúna Agenda',short_name:'Agenda',start_url:'/cliente?empresa='+encodeURIComponent(slug),scope:'/cliente',display:'standalone',theme_color:'#4455de',icons}))
  }
- if(path==='/empresa.webmanifest'){res.setHeader('Content-Type','application/manifest+json');return res.end(JSON.stringify({name:'Reúna Empresa',short_name:'Reúna',start_url:'/empresa',scope:'/',display:'standalone',theme_color:'#4455de',icons:[{src:'/publico/Favicon.svg',sizes:'any',type:'image/svg+xml'}]}))}
+ if(path==='/empresa.webmanifest'){res.setHeader('Content-Type','application/manifest+json');return res.end(JSON.stringify({name:'Reúna Empresa',short_name:'Reúna',start_url:'/empresa',scope:'/',display:'standalone',theme_color:'#4455de',icons}))}
  if(path==='/briefing'){res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");res.setHeader('Content-Type','text/html;charset=utf-8');return res.end(fs.readFileSync(root+'Briefing.html','utf8').replace(/<label><input type=checkbox id=waConsent>[^<]+<\/label>/,wa.configured?'$&':'<small>Você receberá a confirmação de acesso por e-mail.</small>'))}
- const landingAssets={'/publico/site.css':['site.css','text/css'],'/publico/Favicon.svg':['Favicon.svg','image/svg+xml'],'/publico/Reuna-branco.svg':['Reuna-branco.svg','image/svg+xml'],...Object.fromEntries(['unhas','Cereja','cabelo2','sobrancelhas1','barbearia1','massagem1','fisio1'].map(n=>['/publico/'+n+'.jpg',[n+'.jpg','image/jpeg']]))}
+ const landingAssets={'/publico/site.css':['site.css','text/css'],'/publico/Favicon.svg':['Favicon.svg','image/svg+xml'],...Object.fromEntries([180,192,512].map(n=>['/publico/Icone-'+n+'.png',['Icone-'+n+'.png','image/png']])),'/publico/Reuna-branco.svg':['Reuna-branco.svg','image/svg+xml'],...Object.fromEntries(['unhas','Cereja','cabelo2','sobrancelhas1','barbearia1','massagem1','fisio1'].map(n=>['/publico/'+n+'.jpg',[n+'.jpg','image/jpeg']]))}
  if(landingAssets[path]){let [name,mime]=landingAssets[path];res.setHeader('Content-Type',mime);return res.end(fs.readFileSync(root+'publico/'+name))}
  if(path==='/publico/Reuna.svg'){res.setHeader('Content-Type','image/svg+xml');return res.end(fs.readFileSync(root+'Reuna.svg'))}
  let file=({'/privacidade':'privacidade.html','/app.js':'app.js','/app.css':'app.css'})[path]||(path==='/'?'index.html':['/admin','/empresa','/cliente'].includes(path)?'app.html':null)

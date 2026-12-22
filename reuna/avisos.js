@@ -2,7 +2,7 @@ self.addEventListener('install',event=>event.waitUntil(self.skipWaiting()))
 self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()))
 self.addEventListener('push',e=>{
  const {title,body,tag,url}=e.data.json()
- e.waitUntil(self.registration.showNotification(title,{body,tag:tag||'resumo',data:{url}}))
+ e.waitUntil(self.registration.showNotification(title,{body,tag:tag||'resumo',icon:'/publico/Icone-192.png',data:{url}}))
 })
 self.addEventListener('notificationclick',e=>{
  e.notification.close()
