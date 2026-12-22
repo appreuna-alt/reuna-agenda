@@ -1,6 +1,6 @@
 import {access} from './acesso.mjs'
 import {billing} from './mensalidades.mjs'
-import {payments} from './pagamentos.mjs'
+import {payments,setupStatus} from './pagamentos.mjs'
 import {gestao} from './gestao.mjs'
 import {queue,gmail} from './correio.mjs'
 import nodemailer from 'nodemailer'
@@ -281,7 +281,7 @@ async function api(req,res,role,op,b){
  r.billingAlerts=recurring.alerts()
  for(const p of r.orders){
   p.billing=recurring.view(p.company)
-  p.payment=one("SELECT result FROM setup_paid WHERE company=? ORDER BY (result='ativada') DESC,at DESC LIMIT 1",p.company)?.result
+  p.payment=setupStatus(one,p.company)
   for(const kind of ['briefing','welcome']){
    const m=one('SELECT attempts,accepted FROM '+kind+'_mail WHERE company=?',p.company)
    p[kind]=!m?'—':m.accepted?'Aceito pelo Gmail':m.attempts?'Aguardando nova tentativa':'Na fila'

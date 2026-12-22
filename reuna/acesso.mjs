@@ -1,3 +1,4 @@
+import {effectiveSetup} from './pagamentos.mjs'
 // O contrato que gerou o bloqueio distingue suspensão automática de pausa do gestor.
 export function access({db,one,all,run,tx,latest,subscribe,recurring}){
  db.exec(`CREATE TABLE IF NOT EXISTS auto_hold(
@@ -5,9 +6,9 @@ export function access({db,one,all,run,tx,latest,subscribe,recurring}){
  CREATE INDEX IF NOT EXISTS recurring_expiry ON recurring(until_ms);
  CREATE INDEX IF NOT EXISTS contracts_access ON contracts(company,id);`)
  function reason(id){
-  const setup=one("SELECT result FROM setup_paid WHERE company=? AND result IN ('ativada','Implantação reembolsada','Implantação contestada') ORDER BY rowid DESC LIMIT 1",id)
+  const setup=effectiveSetup(one,id)
   if(!setup)return null
-  if(setup.result!=='ativada')return setup.result
+  if(setup!=='ativada')return setup
   const b=recurring.view(id)
   if(['Sem assinatura','Em dia'].includes(b.status))return null
   if(['Cancelada','Em atraso'].includes(b.status)&&b.until>Date.now())return null

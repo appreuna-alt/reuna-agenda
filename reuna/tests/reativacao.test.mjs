@@ -5,7 +5,7 @@ import {createHash,createHmac,randomUUID} from 'node:crypto'
 import {Readable} from 'node:stream'
 import {billing} from '../mensalidades.mjs'
 import {access} from '../acesso.mjs'
-import {payments} from '../pagamentos.mjs'
+import {payments,setupStatus} from '../pagamentos.mjs'
 
 test('Reativação Solo com dois estornos exige as duas aprovações e não permite repetir o benefício',async t=>{
  const db=new DatabaseSync(':memory:')
@@ -47,9 +47,20 @@ test('Reativação Solo com dois estornos exige as duas aprovações e não perm
  await send(true,'subscription')
  assert.equal(active(),1)
  assert.equal(recurring.view(1).amount,559)
+ // A tentativa adicional chega antes do estorno da venda que ativou a empresa.
+ await send(false,'extra')
+ assert.equal(one("SELECT result FROM setup_paid WHERE order_id='extra'").result,'Verificar valor')
+ assert.equal(setupStatus(one,1),'ativada')
  await send(true,'subscription',true)
  await send(false,'setup',true)
+ assert.equal(setupStatus(one,1),'Implantação reembolsada')
+ assert.equal(gate.reason(1),setupStatus(one,1))
+ assert.equal(active(),0)
+ await send(false,'setup',true)
+ await send(false,'extra',true)
+ assert.equal(one("SELECT result FROM setup_paid WHERE order_id='extra'").result,'Pagamento sem ativação reembolsado')
  await send(false,'setup2')
+ assert.equal(setupStatus(one,1),'Implantação reembolsada')
  await send(true,'subscription2')
  assert.equal(active(),0)
  assert.equal(one("SELECT result FROM setup_paid WHERE order_id='setup2'").result,'Verificar valor')

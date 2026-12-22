@@ -1,5 +1,15 @@
 import {createHash,createHmac,timingSafeEqual} from 'node:crypto'
 const product='6d9e1fb0-fd01-11f1-848b-51a5152e16dd'
+// A ordem de ativação é a de inserção. Estornos atualizam a venda original.
+// Uma tentativa adicional nunca substitui a venda que concedeu acesso.
+export function effectiveSetup(one,company){
+ return one(`SELECT result FROM setup_paid WHERE company=?
+  AND result IN ('ativada','Implantação reembolsada','Implantação contestada')
+  ORDER BY rowid DESC LIMIT 1`,company)?.result
+}
+export function setupStatus(one,company){
+ return effectiveSetup(one,company)??one('SELECT result FROM setup_paid WHERE company=? ORDER BY rowid DESC LIMIT 1',company)?.result
+}
 export function payments({db,one,run,tx,latest,subscribe,price,monthly,token,mail,trial,recurring,onChange=()=>{}}){
  db.exec(`CREATE TABLE IF NOT EXISTS setup_paid(
  order_id TEXT PRIMARY KEY, company INTEGER REFERENCES pedidos(company), result TEXT NOT NULL, at INTEGER NOT NULL);
@@ -18,7 +28,11 @@ export function payments({db,one,run,tx,latest,subscribe,price,monthly,token,mai
      run('INSERT INTO setup_paid VALUES(?,NULL,?,?)',id,'Estorno anterior à aprovação',Date.now())
      return
     }
-    if(previous.result!=='ativada')return
+    if(previous.result!=='ativada'){
+     if(refund&&['Verificar valor','Conferir pagamento adicional','E-mail divergente','Sem referência'].includes(previous.result))
+      run("UPDATE setup_paid SET result='Pagamento sem ativação reembolsado' WHERE order_id=?",id)
+     return
+    }
     run('UPDATE setup_paid SET result=? WHERE order_id=?',refund?'Implantação reembolsada':'Implantação contestada',id)
     onChange(previous.company)
    })
