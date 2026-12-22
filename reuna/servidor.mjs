@@ -501,3 +501,32 @@ const server=http.createServer(async(req,res)=>{
  }catch(e){let known=Number.isInteger(e.code)&&e.code>=400&&e.code<=499;res.writeHead(known?e.code:400,{'Content-Type':'application/json'});res.end(JSON.stringify({error:known?e.message:'Não foi possível processar a solicitação.'}))}
 })
 server.listen(port,process.env.RENDER?'0.0.0.0':'127.0.0.1',()=>console.log('Reúna online'))
+// Histórico sintético da Aurora. Execução única, restrita à demonstração de 22/12.
+function auroraDemo(){
+ if(today()!=='2026-12-22')return
+ tx(()=>{
+ const co=one("SELECT * FROM companies WHERE slug='aurora-atelier-demo' AND active=1")
+ if(!co||one("SELECT 1 FROM audit WHERE action='demo-aurora-20261222' AND ref=?",co.id))return
+ const c=JSON.parse(co.cfg),cid=co.id
+ if(c.name!=='Aurora Atelier • Demo'||!c.club||c.team.join()!=='Lia,Clara,Malu'||c.services.map(x=>x.minutes).join()!=='45,90,30,60,45'||latest(cid)?.fee!==0||one('SELECT 1 FROM pedidos WHERE company=?',cid))return
+ const people='ana bianca camila diana elisa fernanda gabriela helena isabela julia'.split(' ').map(n=>one("SELECT id FROM users WHERE company=? AND role='cliente' AND email=?",cid,n+'.aurora@example.invalid')?.id)
+ if(people.some(x=>!x))return
+ // cliente, serviço, data, início em minutos, intervalo individual
+ for(const [i,svc,day,start,days] of [
+ [0,0,'2026-12-01',540,14],[1,2,'2026-11-27',780,21],[2,1,'2026-11-28',630,21],
+ [3,4,'2026-11-25',660,30],[4,0,'2026-12-12',870,14],
+ [5,3,'2026-11-07',840,0],[6,2,'2026-12-01',960,0],[8,1,'2026-12-02',540,0],
+ [9,4,'2026-12-22',540,30],[3,2,'2026-12-22',630,21],
+ [4,3,'2026-12-22',780,45],[0,2,'2026-12-22',930,21],[2,4,'2026-12-22',960,30]
+ ]){
+ const client=people[i],staff=[0,0,1,2,2][svc],service=c.services[svc],end=start+service.minutes
+ check(staffFor(c,svc).includes(staff)&&c.week.includes(new Date(day+'T12:00:00').getDay())&&start>=c.open&&end<=c.end&&(day<today()||end<=clock()))
+ check(!one("SELECT 1 FROM bookings WHERE company=? AND status!='cancelado' AND ((day=? AND (client=? OR staff=?) AND start<? AND end>?) OR (client=? AND svc=? AND day>=? AND status='concluído'))",cid,day,client,staff,end,start,client,svc,day))
+ const id=run("INSERT INTO bookings(company,client,svc,staff,day,start,end,status,consent,created) VALUES(?,?,?,?,?,?,?,'concluído',0,?)",cid,client,svc,staff,day,start,end,Date.now()).lastInsertRowid
+ run('INSERT INTO prices VALUES(?,?)',id,Math.round(service.price*100))
+ run('INSERT INTO visits VALUES(?,?,1,?,0)',id,day,days?plus(day,days):null)
+ }
+ run("INSERT INTO audit(action,ref,at) VALUES('demo-aurora-20261222',?,?)",cid,Date.now())
+ })
+}
+try{auroraDemo()}catch{console.error('Histórico Aurora não aplicado. Transação revertida.')}
