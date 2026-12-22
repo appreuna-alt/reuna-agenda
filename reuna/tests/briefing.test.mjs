@@ -229,6 +229,7 @@ test('Três planos, envio sem senha e acesso real por sessão após vencimentos,
   assert.equal((await clientCall('cancel',{id:next.jobs.find(j=>j.status==='marcado').id},winner)).code,200)
   assert.equal((await clientCall('state',{},winner)).messages.some(m=>m.tag==='retorno-'+id),false)
  })
+ const db2=f=>{const d=new DatabaseSync(path.join(tmp,'reuna.sqlite'));try{f(d)}finally{d.close()}}
  await t.test('Meta simulada • boas-vindas, logo, entrega e agenda isolada pelo número',async()=>{
   const calls=waCalls.filter(c=>c.type==='template')
   assert.equal(calls.length,2)
@@ -238,9 +239,10 @@ test('Três planos, envio sem senha e acesso real por sessão após vencimentos,
   assert.equal(calls[0].template.components[1].parameters[1].text,'Exemplo')
   assert.equal(calls[0].to,'5527999991000')
   const sender='5527999992345'
-  async function event(text,id='11111',mid=randomUUID(),key=token,status){
+  async function event(text,id='11111',mid=randomUUID(),key=token,status,extra){
    const value={metadata:{phone_number_id:id},contacts:[{wa_id:sender,profile:{name:'Ana'}}],messages:[{from:sender,id:mid,timestamp:String(Math.floor(Date.now()/1000)),type:'text',text:{body:text}}]}
    if(status){delete value.messages;value.statuses=[status]}
+   if(extra)Object.assign(value.messages[0],extra)
    const raw=JSON.stringify({object:'whatsapp_business_account',entry:[{id:'12345',changes:[{field:'messages',value}]}]})
    const sig=createHmac('sha256',key).update(raw).digest('hex')
    const before=waCalls.length
@@ -252,6 +254,15 @@ test('Três planos, envio sem senha e acesso real por sessão após vencimentos,
    assert.equal(code,200)
    for(let i=0;i<30&&read.prepare("SELECT 1 FROM wa_events WHERE id=? AND stage IN ('nova','resposta')").get(mid);i++)await new Promise(r=>setTimeout(r,5))
    return waCalls.slice(before)[0]?.text?.body||''
+  }
+  async function echo(id,type='text',waba='12345'){
+   const value={metadata:{phone_number_id:id},message_echoes:[{from:'5527',to:'+'+sender,id:randomUUID(),timestamp:String(Math.floor(Date.now()/1000)),type}]}
+   const raw=JSON.stringify({object:'whatsapp_business_account',entry:[{id:waba,changes:[{field:'smb_message_echoes',value}]}]})
+   const code=await new Promise((ok,no)=>{
+    const req=http.request({hostname:'127.0.0.1',port:server.address().port,path:'/whatsapp',method:'POST',headers:{host:'127.0.0.1:0','x-hub-signature-256':'sha256='+createHmac('sha256',token).update(raw).digest('hex')}},r=>{r.resume();r.on('end',()=>ok(r.statusCode))})
+    req.on('error',no);req.end(raw)
+   })
+   assert.equal(code,200)
   }
   assert.equal(await event('oi','11111',randomUUID(),'wrong'),401)
   await event('','99999',randomUUID(),token,{id:'wamid.1',status:'delivered'})
@@ -281,9 +292,27 @@ test('Três planos, envio sem senha e acesso real por sessão após vencimentos,
   assert.equal(await event('oi'),'')
   await event('SAIR');assert.equal(await event('menu'),'')
   await event('VOLTAR')
+  // Resposta pelo celular pausa o robô, e reação não abre o menu
+  db2(d=>d.exec('UPDATE wa_events SET ts=ts-120000')) // libera o limite de 25 mensagens por minuto
+  assert.equal(await event('','11111',randomUUID(),token,null,{type:'reaction',text:undefined}),'')
+  await echo('11111','edit');assert.match(await event('oi'),/Escolha o serviço/);await event('menu')
+  await echo('11111','text','99999');assert.match(await event('oi'),/Escolha o serviço/);await event('menu')
+  await echo('11111');assert.equal(await event('oi'),'');assert.equal(await event('1'),'')
+  assert.deepEqual((await state()).whatsapp.human,[])
+  assert.match(await event('menu'),/assistente virtual/)
+  await echo('11111');db2(d=>d.exec("UPDATE wa_people SET until_ms=1 WHERE mode='phone'"))
+  assert.match(await event('oi'),/Escolha o serviço/);await event('menu')
+  // Número central: mesma pausa, e SAIR vale com ou sem o nono dígito
+  const central=JSON.parse(process.env.WA_CHANNELS).find(x=>x.slug==='@reuna').id
+  assert.match(await event('oi',central),/assistente virtual da Reúna/)
+  await echo(central);assert.equal(await event('oi',central),'')
+  db2(d=>d.exec("UPDATE wa_people SET until_ms=1 WHERE mode='phone'"))
+  assert.match(await event('SAIR',central,randomUUID(),token,null,{from:'552799992345'}),/desativados/)
+  assert.equal(await event('oi',central),'')
+  assert.notEqual(await event('VOLTAR',central),'')
+  assert.equal(read.prepare('SELECT count(*) n FROM wa_stop').get().n,0)
   assert.ok(waCalls.filter(c=>c.type==='template').length===2)
  })
- const db2=f=>{const d=new DatabaseSync(path.join(tmp,'reuna.sqlite'));try{f(d)}finally{d.close()}}
  await t.test('Servidor recusa profissional que não faz o serviço',async()=>{
   const slug=orders[1].body.cfg.slug,guest=await post('cliente','register',{slug,name:'Equipe',pass:body.pass,email:'equipe@example.invalid'})
   const {today,cfg}=await post('cliente','state',{},guest.cookie)
