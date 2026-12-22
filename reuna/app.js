@@ -11,7 +11,7 @@ if(role==='cliente'&&new URLSearchParams(location.search).has('avisos'))tab=2
 $('area').textContent=labels[role]||'Central de acesso'
 function crew(c){return c.team.flatMap((n,i)=>{const p=c.people?.[i];return p?.off?[]:esc(n)+(p?.role?' · '+esc(p.role):'')+(p&&c.team.length>1?' · '+p.svcs.map(s=>esc(c.services[s].title)).join(', '):'')}).join('<br>')}
 function brief(c){const n=c.notes||'';return [['Identidade',c.identity],['Referências',c.references],['Observações',n]].filter(([k,v])=>v&&(k==='Observações'||!n.includes(v))).map(([k,v])=>`<p>${k} · ${esc(v)}</p>`).join('')}
-function toast(t){clearTimeout(timer);$('toast').textContent=t;$('toast').hidden=false;timer=setTimeout(()=>$('toast').hidden=true,4800)}
+function toast(t){const inside=document.querySelector('#sheet[open] .sheetError');if(inside){inside.textContent=t;inside.scrollIntoView({block:"nearest"});return}clearTimeout(timer);$('toast').textContent=t;$('toast').hidden=false;timer=setTimeout(()=>$('toast').hidden=true,4800)}
 async function api(op,data={}){
  let r=await fetch('/api/'+role+'/'+op,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...data,tenant:slug})})
  let x=await r.json()
@@ -19,7 +19,7 @@ async function api(op,data={}){
  return x
 }
 function home(){main.innerHTML=`<section class=hero><em>Agenda e retornos</em><h1>Qual é a sua área?</h1><p>Escolha onde entrar. Cada espaço tem sua própria conta e sessão.</p></section><div class=grid>${Object.entries(labels).map(([k,n],i)=>`<article><em>0${i+1}</em><h2>${n}</h2><p>${['Cadastre empresas e acompanhe pedidos de suporte.','Gerencie reservas, clientes e retornos da equipe.','Escolha um horário ou acompanhe suas próximas visitas.'][i]}</p><a class="btn action" href="/${k}">Entrar →</a></article>`).join('')}</div>`}
-function login(){document.body.classList.remove("personal");document.body.style.removeProperty('--brand');main.innerHTML=`<div class=login><em>Reúna / ${labels[role]}</em><h1>${registering?'Criar conta':'Boas-vindas.'}</h1><form method=post class=panel id=${registering?'register':'login'}>${registering?field('Identificador da empresa','slug','text',slug||'')+field('Como podemos chamar você?','name'):''}${role==='cliente'&&!registering?field('Identificador da empresa','slug','text',slug||''):''}${email+pass+send(registering?'Criar conta e entrar':'Entrar')}${role==='cliente'?btn(registering?'Já tenho conta':'Cadastrar com link da empresa','registering'):''}</form><a href="/">Outras áreas</a></div>`}
+function login(){document.body.classList.remove("personal","owner");document.body.style.removeProperty('--brand');main.innerHTML=`<div class=login><em>Reúna / ${labels[role]}</em><h1>${registering?'Criar conta':'Boas-vindas.'}</h1><form method=post class=panel id=${registering?'register':'login'}>${registering?field('Identificador da empresa','slug','text',slug||'')+field('Como podemos chamar você?','name'):''}${role==='cliente'&&!registering?field('Identificador da empresa','slug','text',slug||''):''}${email+pass+send(registering?'Criar conta e entrar':'Entrar')}${role==='cliente'?btn(registering?'Já tenho conta':'Cadastrar com link da empresa','registering'):''}</form><a href="/">Outras áreas</a></div>`}
 const stat=(n,t)=>`<article><small>${t}</small><strong class=stat>${n}</strong></article>`
 const support=()=>`<h2>Atendimento</h2>${role==='empresa'?'<form id=ticket class=panel><label>Novo pedido ao Estúdio Amaral<textarea name=text maxlength=500 required placeholder="Descreva sua dúvida sem dados de clientes"></textarea></label>'+send('Enviar ao painel geral')+'</form>':''}${state.tickets.map(t=>`<article><em>${esc(t.slug)} · ${t.closed?'Resolvido':'Aberto'}</em><p>${esc(t.body)}</p>${role==='admin'?btn(t.closed?'Reabrir':'Resolver','resolve',t.id):''}</article>`).join('')||empty}`
 async function picture(file,logo=false){
@@ -98,9 +98,6 @@ function showcase(){
  let last=state.jobs.filter(j=>j.done).sort((a,b)=>b.done.localeCompare(a.done))[0]
  return `<article class=summary>${last?'<p>Última visita · '+fmt(last.done)+' · '+esc(c.services[last.svc].title)+'</p>':''}<small>${esc(c.address||'')}　${esc(c.whatsapp||c.phone||'')}</small>${c.maps?`<a class=btn href="${esc(c.maps)}" target=_blank rel="noopener noreferrer">Abrir Google Maps ↗</a>`:''}</article>`
 }
-let dayFilter=''
-function daily(){return `<div class=row><label>Agenda por data<input type=date id=filterday value="${dayFilter}"></label><div>${btn('Hoje','today')+btn('Todas','all')}</div></div>`}
-
 const plans=['Solo','Equipe','Negócio'],fees=['69,90','129,90','249,90'],setup=[149,299,499]
 const billDate=t=>new Date(t).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'})
 function billInfo(b){
@@ -149,7 +146,6 @@ function item(j){
 const jobs=arr=>'<div class=grid>'+(arr.map(item).join('')||empty)+'</div>'
 function crm(){let groups=[[],[],[],[]];state.jobs.filter(j=>j.due).forEach(j=>groups[j.due<state.today?1:j.due<=plus(state.today,7)?0:3].push(j));groups[2]=active()
  return groups.map((a,i)=>`<article><h2>${['Próximos 7 dias','Em atraso','Agendamentos ativos','Mais adiante'][i]} · ${a.length}</h2>${a.sort((x,y)=>(x.due||x.day).localeCompare(y.due||y.day)).map(j=>`<div class=list><b>${esc(j.name)}</b> · ${esc(c.services[j.svc].title)}<small>${fmt(j.due||j.day)} · ${i===2?time(j.start):j.notice?'Aviso autorizado':'Sem aviso'}</small>${j.due?`<form class=inline id="return-${j.id}"><label>Alterar retorno<input type=date required name=day min=${state.today} value=${j.due}></label><button>Salvar data</button></form>`:''}</div>`).join('')}</article>`).join('')}
-function company(){return morningPanel()+`<div class=row><h2>Agenda</h2><small>${active().length} reservas · Horário de Brasília</small></div>${daily()}${jobs(active().filter(j=>!dayFilter||j.day===dayFilter))}<details><summary>Histórico e cancelamentos</summary>${jobs(state.jobs.filter(j=>j.status!=='marcado'))}</details>`}
 function settings(){return `<form id=settings class=panel><h2>Expediente da equipe</h2><div class=days>${['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'].map((d,i)=>`<label><input type=checkbox name=week value=${i} ${c.week.includes(i)?'checked':''}> ${d}</label>`).join('')}</div><div class=inline>${field('Abertura','open','time',time(c.open))+field('Fechamento','end','time',time(c.end))}</div><label>Política de remarcação<textarea name=policy maxlength=500 required>${esc(c.policy)}</textarea></label><label><input type=checkbox name=club ${c.club?'checked':''}> Cartão fidelidade</label>${send('Salvar expediente')}</form><article><h2>Catálogo</h2>${c.services.map(x=>`<p>${esc(x.title)} · ${x.minutes} min · ${money(x.price)}</p>`).join('')}</article>${teamForm()}`}
 function member(i,name='',p={role:'',svcs:c.services.map((_,k)=>k)}){
  return `<fieldset class=member data-i="${i??''}" data-was="${esc(name)}"><div class=inline><label>Nome<input class=who required maxlength=40 value="${esc(name)}" placeholder="Ex. Ana"></label><label>Função<input class=role required maxlength=40 value="${esc(p.role)}" placeholder="Ex. Manicure"></label></div><small>Serviços que essa pessoa faz</small><div class=days>${c.services.map((s,k)=>`<label><input type=checkbox value=${k} ${p.svcs.includes(k)?'checked':''}> ${esc(s.title)}</label>`).join('')}</div>${btn('Retirar da agenda','memberoff')}</fieldset>`
@@ -179,7 +175,11 @@ const glyphs=[
 '<path d="M5 3h12a3 3 0 0 1 3 3v3h-4M5 3a3 3 0 0 0-3 3v3h5M5 3c2 0 2 2 2 3v12M17 3c-1 0-1 2-1 3v12M4 18h15a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3ZM10 9h3m-3 4h3"/>',
 '<path d="M5 10a7 7 0 0 1 14 0c0 5 2 6 2 7H3c0-1 2-2 2-7M10 20q2 3 4 0M12 2v1"/>',
 '<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="9" r="1.6"/><path d="m4 18 5-5 3 3 4-5 5 6"/>',
-'<circle cx="12" cy="12" r="3"/><path d="m10 2-.7 2.5-2 .9L5 4.3 2.8 8l2 1.7v4.6l-2 1.7L5 19.7l2.3-1.1 2 .9L10 22h4l.7-2.5 2-.9 2.3 1.1 2.2-3.7-2-1.7V9.7l2-1.7L19 4.3l-2.3 1.1-2-.9L14 2z"/>'
+'<circle cx="12" cy="12" r="3"/><path d="m10 2-.7 2.5-2 .9L5 4.3 2.8 8l2 1.7v4.6l-2 1.7L5 19.7l2.3-1.1 2 .9L10 22h4l.7-2.5 2-.9 2.3 1.1 2.2-3.7-2-1.7V9.7l2-1.7L19 4.3l-2.3 1.1-2-.9L14 2z"/>',
+'<rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18M7 15h4"/>',
+'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-4 3-6 6.5-6s6.5 2 6.5 6M16 5a3.4 3.4 0 0 1 0 6.4M18 14.6c2.3.8 3.5 2.7 3.5 5.4"/>',
+'<path d="M4 7h16M4 12h16M4 17h16"/>',
+'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 2v5M16 2v5M8 14h3"/>'
 ]
 function glyph(i){return '<svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+glyphs[i]+'</svg>'}
 function badge(){return state.messages.length?'<b class=count>'+state.messages.length+'</b>':''}
@@ -229,7 +229,16 @@ function paint(){
  document.body.style.setProperty('--brand',c?.color||'#4455DE')
  let body=tab===tabs.length-1?()=>profileForm()+(state.waEnabled?'<article><h2>WhatsApp</h2><p>Vincule seu próprio número para gerenciar reservas pelo chat. O link é pessoal e expira em dez minutos.</p>'+btn('Vincular WhatsApp','walink')+'</article>':'')+`<form id=password class=panel><h2>Alterar senha</h2>${esc(state.email)}${field('Senha atual','old','password')+pass+send('Salvar e encerrar outras sessões')}</form>`:({admin:[admin,create,support,report],empresa:[company,crm,clientRecords,settings,support,brand,tips,cashPanel,waPanel],cliente:[customer,()=>jobs(state.jobs.filter(j=>j.status!=='marcado')),messages,portfolio]})[role][tab]
  if(role==="cliente")return clientPanel(tabs,body)
+ if(role==='empresa')return ownerPanel(tabs,body)
  main.innerHTML=`<div class=row><small>${esc(state.email)}</small><div>${btn('Atualizar','refresh')+btn('Sair','logout')}</div></div>${tab===0||tab===tabs.length-1?monthlyPanel():""}<section class=hero>${c?.logo?`<img class=brandlogo alt="Logotipo" src="${c.logo}">`:""}<em>${esc(c?.name||'Estúdio Amaral')} · ${fmt(state.today)}</em><h1>${role==='cliente'?'Olá, '+esc(state.name):esc(state.name)}</h1></section><nav>${tabs.map((t,i)=>btn(t,'tab',i,i===tab?'selected':'')).join('')}</nav><div id=body>${body()}</div>`
+}
+function ownerPanel(tabs,body){
+ const bar=[[0,'Agenda',8],[2,'Clientes',6],[7,'Caixa',5],[1,'Retornos',2],[-1,'Menu',7]]
+ document.body.classList.add('owner')
+ main.innerHTML=`<div class="row ownerTop"><div class=ownerName>${c.logo?`<img class=brandlogo alt="" src="${c.logo}">`:''}<b>${esc(c.name)}</b></div><div class=ownerNav>${btn('Atualizar','refresh')+btn('Sair','logout')}</div></div>
+ <nav class=ownerNav>${tabs.map((t,i)=>btn(t,'tab',i,i===tab?'selected':'')).join('')}</nav>${tab===tabs.length-1||tab===0&&state.billing&&state.billing.status!=='Em dia'?monthlyPanel():''}
+ <div id=body>${tab<0?'<h2>Menu</h2><div class=agMenu>'+tabs.map((t,i)=>btn(t,'tab',i)).join('')+btn('Atualizar','refresh')+btn('Sair','logout')+'</div>':body()}</div>
+ <nav class=ownerBar aria-label="Atalhos">${bar.map(([i,t,g])=>`<button type=button data-act=${i<0?'menu':'tab'} data-id=${i} ${tab===i||i<0&&![0,1,2,7].includes(tab)?'aria-current=page':''}>${glyph(g)}${t}</button>`).join('')}</nav>`
 }
 async function load(){state=await api('state');c=state.cfg;paint()}
 function book(i,j){
@@ -258,21 +267,21 @@ main.onclick=async e=>{
  if(act==='voidentry'&&!confirm('Estornar este lançamento? Ele continuará no histórico.'))return
  if(act==='original'){const item=await api('briefing',{id});let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(item,null,2)],{type:'application/json'}));a.download='pedido-'+id+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);return}
  if(['export','monthly'].includes(act)){csv(act==='monthly');return}
- if(['today','all'].includes(act)){dayFilter=act==='today'?state.today:'';paint();return}
+ if(act.startsWith('ag')){await agendaAct(act,el);return}
+ if(act==='menu'){tab=-1;paint();scrollTo(0,0);return}
  if(act==='registering'){registering=!registering;login();return}
  if(act==='photo'){photoOpen(id);return}
- if(act==='tab'){tab=id;await load();scrollTo(0,0);return}
+ if(act==='tab'){tab=id;await load();scrollTo(0,0);if(role==='empresa'&&!tab)centerDay();return}
  if(act==='refresh'){await load();return}
  if(act==='logout'){await api('logout');location.assign('/'+role);return}
  if(act==='book'){await book(id);$('body').scrollIntoView();return}
  if(act==='move'){let j=state.jobs.find(x=>x.id===id);await book(j.svc,j);return}
- if(['cancel','toggle'].includes(act)&&!confirm(act==='cancel'?'Cancelar esta reserva?':'Alterar acesso da empresa e encerrar suas sessões?'))return
+ if(['cancel','toggle'].includes(act)&&!confirm(act==='cancel'?'Cancelar esta reserva? O horário volta a ficar livre.':'Alterar acesso da empresa e encerrar suas sessões?'))return
  if(act==='reserve'){await api('book',{...editing,start:id,consent:$('consent').checked});toast('Reserva confirmada.')}
- else {await api(act,{id});toast('Alteração salva.')}
+ else {await api(act,{id});$('sheet')?.remove();toast('Alteração salva.')}
  await load()
  }catch(e){toast(e.message);if(act==='reserve'&&$('slots'))slots().catch(()=>{})}finally{el.disabled=false}
 }
-main.addEventListener('change',e=>{if(e.target.id==='filterday'){dayFilter=e.target.value;paint()}})
 main.onsubmit=async e=>{
  e.preventDefault();let f=e.target,fd=new FormData(f),data=Object.fromEntries(fd),[op,id]=f.id.split('-')
  e.submitter.disabled=true
@@ -302,14 +311,15 @@ main.onsubmit=async e=>{
  for(let file of fd.getAll('photos'))if(file.size){if(data.photos.length>=8)throw Error('Máximo de 8 fotos.');data.photos.push({svc:+data.svc,caption:data.caption,src:await picture(file)})}
  }
  if(op==='create'){if(data.file.size>12500000)throw Error('Arquivo grande.');data.cfg=JSON.parse(await data.file.text());data.cfg=data.cfg.original||data.cfg;delete data.file}
+ if(['schedule','block','client'].includes(op))data=agendaData(op,f,fd,data)
  if(op==='finish'){data.days=+data.days;data.id=+id}
  if(op==='settings'){for(let k of ['open','end']){let [h,m]=data[k].split(':');data[k]=60*h+Number(m)}data.week=fd.getAll('week').map(Number);data.club=fd.has('club')}
- await api(op,data);if(!['entry','settings','team','ticket','catalog','brand','tips','profile','contract','follow','return'].includes(op))tab=0
- await load();toast(['login','register'].includes(op)?'Acesso confirmado.':'Salvo no banco de dados.')
+ await api(op,data);$('sheet')?.remove();if(data.day&&['schedule','block'].includes(op))agDay=data.day;if(!['client','entry','settings','team','ticket','catalog','brand','tips','profile','contract','follow','return'].includes(op))tab=0
+ await load();if(role==='empresa'&&tab===0&&!state.pending)centerDay();toast(['login','register'].includes(op)?'Acesso confirmado.':'Salvo no banco de dados.')
  }catch(e){toast(e.message)}finally{e.submitter.disabled=false}
 }
 if(role==='cliente')setInterval(async()=>{if(!state)return;try{let m=await api('messages');if(m.some(x=>!state.messages.some(y=>y.tag===x.tag)))toast('Novo aviso em sua conta. Abra Avisos para conferir.');state.messages=m;if($('counter'))$('counter').innerHTML=badge();if(tab===2&&!$('slots'))$('body').innerHTML=messages()}catch{}},60000)
-if(role){registering=role==='cliente'&&!!slug&&tab!==2;load().catch(e=>{login();if(e.message!=='Entre para continuar.')toast(e.message)})}else home()
+if(role){registering=role==='cliente'&&!!slug&&tab!==2;load().then(()=>{if(role==='empresa'&&!state.pending)centerDay()}).catch(e=>{login();if(e.message!=='Entre para continuar.')toast(e.message)})}else home()
 
 if(role==='cliente')setInterval(async()=>{
  if(!state||document.hidden||tab===4)return

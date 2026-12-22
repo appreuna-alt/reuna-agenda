@@ -2,7 +2,7 @@ if(['/empresa','/cliente'].includes(location.pathname)){
  const link=document.createElement('link');link.rel='manifest';link.href=location.pathname==='/empresa'?'/empresa.webmanifest':'/cliente.webmanifest?empresa='+encodeURIComponent(new URLSearchParams(location.search).get('empresa')||'');document.head.append(link)
 }
 function morningPanel(){
- return `<article class="morning"><small>HOJE · HORÁRIO DE BRASÍLIA</small><h2>Bom dia, ${esc(c.name)}</h2><p>${esc(state.summary)}</p>
+ return `<article class="morning"><small>HOJE · HORÁRIO DE BRASÍLIA</small><h2>Resumo de hoje</h2><p>${esc(state.summary)}</p>
  ${state.morning?'<details><summary>Resumo desta manhã</summary>'+esc(state.morning)+'</details>':''}
  <details><summary>Avisos diários às 7h</summary><p>Ativar substitui a conta de avisos deste navegador. O aviso mostra o nome da empresa e a quantidade de atendimentos. Abra o painel para consultar os valores. No iPhone, adicione o painel à Tela de Início e abra pelo ícone.</p>${btn('Ativar neste aparelho','pushOn')+btn('Testar aviso','pushTest')+btn('Desativar','pushOff')}</details></article>`
 }
@@ -23,11 +23,11 @@ async function deviceNotice(enable,test=false){
 }
 const reais=n=>money(n/100)
 function clientRecords(){
- return `<article><h2>Clientes · ${state.clients.length}</h2><a href="/cliente?empresa=${c.slug}" target="_blank">Abrir cadastro de cliente</a><label>Buscar por nome, telefone ou e-mail<input id="findClient" type="search"></label></article>
+ return `<article><h2>Clientes · ${state.clients.length}</h2><a href="/cliente?empresa=${c.slug}" target="_blank">Abrir cadastro de cliente</a> ${btn('+ Novo cliente','agclient','','action')}<label>Buscar por nome, telefone ou e-mail<input id="findClient" type="search"></label></article>
  ${state.clients.map(x=>{
  const history=state.jobs.filter(j=>j.client===x.id),done=history.filter(j=>j.done),next=history.filter(j=>j.status==='marcado'&&j.day>=state.today).sort((a,b)=>a.day.localeCompare(b.day)||a.start-b.start)[0]
  const paid=state.ledger.filter(l=>!l.voided&&l.client===x.id&&l.kind==='entrada').reduce((n,l)=>n+l.cents,0)
- return `<article class="record"><h2>${esc(x.name)}</h2><p>${esc(x.email)} · ${esc(x.whatsapp||x.phone||'Sem telefone')}</p><b>${done.length} visitas · ${reais(paid)} recebidos</b><p>Última visita · ${done.length?fmt(done[0].day):'Nenhuma'}<br>Próxima reserva · ${next?fmt(next.day)+' às '+time(next.start):'Sem horário'}</p>
+ return `<article class="record"><h2>${esc(x.name)}</h2><p>${esc(mail(x.email))} · ${esc(x.whatsapp||x.phone||'Sem telefone')}</p><b>${done.length} visitas · ${reais(paid)} recebidos</b><p>Última visita · ${done.length?fmt(done[0].day):'Nenhuma'}<br>Próxima reserva · ${next?fmt(next.day)+' às '+time(next.start):'Sem horário'}</p>
  <details><summary>Histórico · ${history.length}</summary>${history.map(j=>`<p>${fmt(j.day)} · ${esc(c.services[j.svc].title)} · ${esc(c.team[j.staff])} · ${j.status} · ${reais(j.cents)}${j.due?' · Retorno '+fmt(j.due):''}</p>`).join('')}</details></article>`
  }).join('')}`
 }

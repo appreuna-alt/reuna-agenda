@@ -13,6 +13,7 @@ import {randomBytes,createHash,timingSafeEqual,scrypt} from 'node:crypto'
 import {promisify} from 'node:util'
 import {editTeam,staffFor,examples,validate,time,emailError,addressError} from './config.mjs'
 import {fileURLToPath} from 'node:url'
+import {agenda} from './agenda.mjs'
 process.umask(0o077)
 process.env.TZ='America/Sao_Paulo'
 const root=fileURLToPath(new URL('.',import.meta.url)),dir=process.env.REUNA_DATA||root+'privado'
@@ -108,6 +109,7 @@ function schedule(){
 }
 
 
+const desk=agenda({db,all,one,run,check,today,plus,addUser})
 // Agenda única. O chamador deve abrir uma transação antes de gravar.
 function reservation(cid,uid,c,op,b){
  let id=Number.isSafeInteger(b.id)?b.id:0
@@ -120,9 +122,10 @@ function reservation(cid,uid,c,op,b){
  if(!j&&b.quote!==undefined)check(b.quote===c.services[b.svc].price,'O preço mudou. Atualize a página e confira antes de reservar.',409)
  check(options.includes(b.start),'Horário indisponível. Atualize a lista.',409)
  check(!one("SELECT 1 FROM bookings WHERE company=? AND client=? AND svc=? AND status='marcado' AND id!=?",cid,uid,b.svc,id),'Você já tem uma reserva desse serviço.',409)
- let end=b.start+c.services[b.svc].minutes,consent=Number(b.consent===true)
+ let end=b.start+(j?j.end-j.start:c.services[b.svc].minutes),consent=Number(b.consent===true)
  if(j)run('UPDATE bookings SET staff=?,day=?,start=?,end=?,consent=? WHERE id=?',b.staff,b.day,b.start,end,consent,id)
  else id=run('INSERT INTO bookings(company,client,svc,staff,day,start,end,consent,created) VALUES(?,?,?,?,?,?,?,?,?)',cid,uid,b.svc,b.staff,b.day,b.start,end,consent,Date.now()).lastInsertRowid
+ if(j)run('UPDATE extras SET fit=0 WHERE booking=?',id)
  run('INSERT OR IGNORE INTO prices VALUES(?,?)',id,Math.round(c.services[b.svc].price*100))
  run('UPDATE visits SET notice=0,due=NULL WHERE booking IN (SELECT id FROM bookings WHERE company=? AND client=? AND svc=?)',cid,uid,b.svc)
  }else{
@@ -142,8 +145,10 @@ function slots(cid,uid,c,svc,staff,day,except=0){
  check(Number.isInteger(svc)&&c.services[svc]&&Number.isInteger(staff)&&c.team[staff]&&typeof day==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(day)&&day>=today()&&day<=plus(today(),366)&&day===plus(day,0),'Data ou serviço inválido.',400)
  check(staffFor(c,svc).includes(staff),'Essa pessoa não faz esse serviço. Escolha outra.',400)
  if(!c.week.includes(new Date(day+'T12:00:00').getDay()))return []
- let busy=all("SELECT start,end FROM bookings WHERE company=? AND day=? AND status='marcado' AND (client=? OR staff=?) AND id!=?",cid,day,uid,staff,except)
- let len=c.services[svc].minutes,r=[]
+ let busy=all("SELECT start,end FROM bookings WHERE company=? AND day=? AND status='marcado' AND (client=? OR staff=?) AND id!=?",cid,day,uid,staff,except).concat(desk.blocked(cid,staff,day))
+ // Ao remarcar, vale a duração combinada na reserva.
+ const kept=except?one('SELECT end-start n FROM bookings WHERE id=? AND company=?',except,cid):null
+ let len=kept?.n||c.services[svc].minutes,r=[]
  for(let t=c.open;t+len<=c.end;t+=15)if((day>today()||t>clock())&&!busy.some(x=>x.start<t+len&&x.end>t))r.push(t)
  return r
 }
@@ -354,7 +359,7 @@ async function api(req,res,role,op,b){
  }}
  r.cfg=customer?{...publicCfg(c),...media(c,c.services.length),...locationFields(c)}:c; if(customer){r.messages=inbox(u,c);r.pushKey=crm.pushKey}
  r.jobs=all(`SELECT b.*,pr.cents,u.name,v.done,v.stamp,v.due,v.notice FROM bookings b LEFT JOIN prices pr ON pr.booking=b.id JOIN users u ON b.client=u.id LEFT JOIN visits v ON v.booking=b.id WHERE b.company=? ${customer?'AND b.client=?':''} ORDER BY day DESC,start DESC`,...(customer?[cid,uid]:[cid]))
- if(manager)Object.assign(r,crm.state(cid))
+ if(manager)Object.assign(r,crm.state(cid),desk.state(cid))
  if(manager)r.clients=all("SELECT id,name,email FROM users WHERE role='cliente' AND company=?",cid).map(x=>({...x,...profile(x.id)}))
  }
  return r
@@ -366,6 +371,7 @@ async function api(req,res,role,op,b){
  return tx(()=>{
  let id=Number.isSafeInteger(b.id)?b.id:0
  if((manager&&['entry','voidentry','device'].includes(op))||(customer&&op==='device')){const result=crm.change(cid,uid,c,op,b);audit(op,id);return result}
+ if(manager&&desk.ops.includes(op)){id=desk.change(cid,c,op,b);audit(op,id);return {id}}
  if(op==='profile'){
  let name=textValue(b.name,70),email=textValue(b.email,150).toLowerCase()
  check(name&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)&&!one('SELECT 1 FROM users WHERE email=? AND role=? AND id!=? AND (role!=? OR company=?)',email,role,uid,'cliente',cid),'Confira o nome e o e-mail, que deve ser único.',400)
@@ -442,7 +448,7 @@ async function api(req,res,role,op,b){
  }else if(manager&&op==='settings'){
  let next={...c,open:b.open,end:b.end,week:b.week,policy:b.policy,club:b.club===true}
  try{validate(next)}catch{check(false,'Confira os dias, duração e expediente.',400)}
- check(!all("SELECT day,start,end FROM bookings WHERE company=? AND status='marcado' AND day>=?",cid,today()).some(x=>x.start<next.open||x.end>next.end||!next.week.includes(new Date(x.day+'T12:00:00').getDay())),'Há reservas fora do novo expediente. Remarque antes de alterar.',409)
+ check(!all("SELECT day,start,end FROM bookings WHERE company=? AND status='marcado' AND day>=? AND id NOT IN (SELECT booking FROM extras WHERE fit=1)",cid,today()).some(x=>x.start<next.open||x.end>next.end||!next.week.includes(new Date(x.day+'T12:00:00').getDay())),'Há reservas fora do novo expediente. Remarque antes de alterar.',409)
  run('UPDATE companies SET cfg=? WHERE id=?',JSON.stringify(next),cid);id=cid
  }else{
  let j=id?one('SELECT * FROM bookings WHERE id=? AND company=?',id,cid):null
@@ -477,7 +483,7 @@ const server=http.createServer(async(req,res)=>{
  if(['/kiwify','/kiwify/mensalidade'].includes(path)&&req.method==='POST')return await paid.handle(req,res)
  if(req.method==='GET'){
  const icons=[192,512].map(n=>({src:'/publico/Icone-'+n+'.png',sizes:n+'x'+n,type:'image/png'}))
- if(path==='/avisos.js'||path==='/gestao.js'){res.setHeader('Content-Type','text/javascript');return res.end(fs.readFileSync(root+path.slice(1)))}
+ if(['/avisos.js','/gestao.js','/agenda.js'].includes(path)){res.setHeader('Content-Type','text/javascript');return res.end(fs.readFileSync(root+path.slice(1)))}
  if(path==='/cliente.webmanifest'){
  const slug=new URL(req.url,origin).searchParams.get('empresa')||''
  res.setHeader('Content-Type','application/manifest+json')
