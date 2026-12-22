@@ -11,7 +11,7 @@ function stamp(s,local=false){
  const t=Date.parse(s.replace(' ','T')+(/(Z|[+-]\d\d:?\d\d)$/i.test(s)?'':local?'-03:00':'Z'))
  return Number.isFinite(t)?t:null
 }
-export function billing({db,one,all,run,tx,monthly,trial,now=Date.now}){
+export function billing({db,one,all,run,tx,monthly,trial,onChange=()=>{},now=Date.now}){
  db.exec(`CREATE TABLE IF NOT EXISTS recurring(
  sid TEXT PRIMARY KEY,company INTEGER NOT NULL REFERENCES pedidos(company),status TEXT NOT NULL,
  paid INTEGER,until_ms INTEGER,amount INTEGER,changed INTEGER NOT NULL,oid TEXT NOT NULL);
@@ -43,12 +43,12 @@ export function billing({db,one,all,run,tx,monthly,trial,now=Date.now}){
    if(!valid(sid)||!valid(oid)||sub.id&&sub.id!==sid||!p||ref&&ref!==p.ref)return record('Conferir vínculo')
    const email=typeof e.Customer?.email==='string'?e.Customer.email.trim().toLowerCase():''
    if((!prior||email)&&email!==p.contact)return record('E-mail divergente')
-   if(!one("SELECT 1 FROM setup_paid WHERE company=? AND result='ativada'",p.company))return record('Conferir implantação')
+   if(!prior&&!one("SELECT 1 FROM setup_paid WHERE company=? AND result IN ('ativada','Implantação reembolsada','Implantação contestada')",p.company))return record('Conferir implantação')
    if(sub.plan?.frequency&&sub.plan.frequency!=='monthly')return record('Conferir frequência')
    const prev=current(p.company)
    let status=types[kind]
    if(prior&&prev.sid!==sid)return record('Assinatura anterior',0)
-   if(!prior&&prev&&(!['Cancelada','Reembolsada'].includes(prev.status)||status!=='Em dia'||!changed||changed<=prev.changed))return record('Conferir outra assinatura')
+   if(!prior&&prev&&(!['Cancelada','Reembolsada','Contestada'].includes(prev.status)||status!=='Em dia'||!changed||changed<=prev.changed))return record('Conferir outra assinatura')
    const t=changed||now()
    if(status==='Em dia'){
     if(e.order_status!=='paid'||sub.status&&sub.status!=='active'||sub.customer_access?.has_access===false||!end)return record('Conferir período pago')
@@ -62,20 +62,29 @@ export function billing({db,one,all,run,tx,monthly,trial,now=Date.now}){
     if((!firstDiscount&&amount!==Math.round(monthly[p.plan]*100))||e.Commissions?.currency&&e.Commissions.currency!=='BRL')return record('Conferir valor')
    }
    if(e.order_status==='refunded')status='Reembolsada'
+   if(status==='Reembolsada'&&['pending_refund','refund_requested'].includes(e.order_status))return record('Estorno pendente',0)
+   if(status==='Em dia'&&end<=now())return record('Período encerrado',0)
+   if(status==='Em dia'&&one("SELECT 1 FROM recurring_events WHERE company=? AND oid=? AND result='Em dia'",p.company,oid))return record('Pagamento já processado',0)
    if(prior){
-    if(['Reembolsada','Contestada'].includes(prior.status)||prior.status==='Cancelada'&&['Em dia','Em atraso'].includes(status))return record('Assinatura encerrada',0)
+    const recovered=status==='Em dia'&&kind==='subscription_renewed'&&sub.status==='active'&&
+     oid!==prior.oid&&changed>prior.changed&&end>prior.until_ms
+    if(!recovered&&(['Reembolsada','Contestada'].includes(prior.status)||prior.status==='Cancelada'&&['Em dia','Em atraso'].includes(status)))return record('Assinatura encerrada',0)
     if(prior.oid===oid&&prior.paid&&status==='Em dia'&&prior.status==='Em dia')return record('Cobrança já registrada',0)
-    if(status==='Em atraso'&&prior.status==='Em dia'&&prior.until_ms>now())return record('Período ainda pago',0)
-    if(status!=='Cancelada'&&((changed&&t<prior.changed)||(status==='Em dia'&&prior.until_ms&&end<=prior.until_ms)))return record('Evento anterior',0)
+    if(status==='Em atraso'&&prior.status==='Em dia'&&prior.oid===oid)return record('Cobrança paga',0)
+    if((['Em dia','Em atraso'].includes(status)&&changed&&t<prior.changed)||(status==='Em dia'&&prior.until_ms&&end<=prior.until_ms)||(status==='Cancelada'&&prior.oid!==oid&&changed&&t<prior.changed))return record('Evento anterior',0)
     if(['Reembolsada','Contestada'].includes(status)&&oid!==prior.oid)return record('Conferir estorno anterior')
    }
    const paid=status==='Em dia'
+   // O atraso ou cancelamento não concede dias adicionais nem encurta o período pago.
+   const until=paid?end:['Reembolsada','Contestada'].includes(status)?now():
+    prior?.until_ms??stamp(sub.customer_access?.access_until)??now()
    run(`INSERT INTO recurring VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(sid) DO UPDATE SET
     status=excluded.status,paid=excluded.paid,until_ms=excluded.until_ms,amount=excluded.amount,changed=excluded.changed,oid=excluded.oid`,
     sid,p.company,status,paid?stamp(e.approved_date,true)||t:prior?.paid??null,
-    paid?end:stamp(sub.customer_access?.access_until)??prior?.until_ms??null,
+    until,
     paid?amount:prior?.amount??null,t,oid)
    record(status,0)
+   onChange(p.company)
   })
  }
  const alerts=()=>all('SELECT company,oid,result,at FROM recurring_events WHERE review=1 ORDER BY at DESC LIMIT 30')

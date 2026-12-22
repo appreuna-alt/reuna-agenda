@@ -1,3 +1,4 @@
+import {access} from './acesso.mjs'
 import {billing} from './mensalidades.mjs'
 import {payments} from './pagamentos.mjs'
 import {gestao} from './gestao.mjs'
@@ -103,7 +104,7 @@ function inbox(u,c,day=today()){
 function schedule(){
  for(let u of all("SELECT u.id,u.name,u.company,c.cfg FROM users u JOIN companies c ON c.id=u.company JOIN profiles p ON p.uid=u.id WHERE c.active=1 AND role='cliente'"))inbox(u,JSON.parse(u.cfg))
 }
-schedule();setInterval(schedule,60000).unref()
+
 
 const attempts=new Map()
 function limit(ip){
@@ -135,11 +136,16 @@ if(sendMail){
 }else console.warn('Reúna: e-mail aguardando configuração. Briefings serão enfileirados.')
 const price=[149,299,499],monthly=[69.9,129.9,249.9]
 
-const recurring=billing({db,one,all,run,tx,monthly,trial:{
+const onChange=id=>gate.sync(id)
+const recurring=billing({db,one,all,run,tx,monthly,onChange,trial:{
  fingerprint:'f60089f9b5d83a06df5fc5fdf59fc760bec874a029754b51bba2943fe9848243',
  expires:Date.parse('2026-12-22T23:34:00-03:00')
 }})
-const paid=payments({db,one,run,tx,latest,subscribe,price,monthly,token:process.env.KIWIFY_WEBHOOK_TOKEN,mail:outbox,recurring})
+const paid=payments({db,one,run,tx,latest,subscribe,price,monthly,token:process.env.KIWIFY_WEBHOOK_TOKEN,mail:outbox,recurring,onChange})
+const gate=access({db,one,all,run,tx,latest,subscribe,recurring})
+gate.sweep(true)
+setInterval(()=>{try{gate.sweep()}catch{console.error('Falha ao conferir vencimentos')}},15000).unref()
+schedule();setInterval(()=>{try{gate.sweep();schedule()}catch{console.error('Falha ao atualizar avisos')}},60000).unref()
 const kiwifyLinks=[
  ['https://pay.kiwify.com.br/ARzNoAX','https://pay.kiwify.com.br/AdBIQSq'],
  ['https://pay.kiwify.com.br/Uvilj9J','https://pay.kiwify.com.br/QufsN7m'],
@@ -202,6 +208,7 @@ const crm=gestao({db,dir,all,one,run,check,today,plus,clock,tx})
 const port=Number(process.env.PORT||18845),base=process.env.RENDER_EXTERNAL_HOSTNAME||'127.0.0.1:'+port
 const origin=(process.env.RENDER_EXTERNAL_HOSTNAME?'https://':'http://')+base
 async function api(req,res,role,op,b){
+ gate.sweep()
  const cookie='reuna_'+role,token=digest((req.headers.cookie||'').split('; ').find(x=>x.startsWith(cookie+'='))?.slice(cookie.length+1)||'')
  function setCookie(t){res.setHeader('Set-Cookie',cookie+'='+t+'; HttpOnly; SameSite=Strict; Path=/api/'+role+'/; Max-Age='+(t?28800:0)+(origin.startsWith('https')?'; Secure':''))}
  function session(){return one('SELECT u.id,u.role,u.name,u.email,u.company,c.active,c.cfg FROM sessions s JOIN users u ON s.uid=u.id LEFT JOIN companies c ON u.company=c.id WHERE s.token=? AND s.expires>? AND u.role=?',token,Date.now(),role)}
@@ -221,9 +228,18 @@ async function api(req,res,role,op,b){
  return login(row.id)
  }
  let u=session();check(u,'Entre para continuar.',401);check(!u.company||u.active||role==='empresa','Empresa pausada.')
+ if(op==='availability'&&role==='empresa')return {active:!!u.active}
  if(role==='empresa'&&!u.active&&op!=='password'){
  check(op==='state','Empresa em análise ou pausada.')
- const order=one('SELECT plan,ref,created FROM pedidos WHERE company=?',u.company)
+ const order=one('SELECT plan,ref,created,contact FROM pedidos WHERE company=?',u.company)
+ const hold=one('SELECT reason FROM auto_hold WHERE company=?',u.company)
+ if(order&&hold){
+  const setup=hold.reason.startsWith('Implantação')
+  const billing=recurring.view(u.company)
+  const restart=['Cancelada','Reembolsada','Contestada'].includes(billing.status)
+  return {pending:true,name:u.name,order,hold:hold.reason,billing,
+   checkout:setup?checkoutURL(order.plan,'implantacao',order.ref):restart?checkoutURL(order.plan,'mensalidade',order.ref):'',setup}
+ }
  return {pending:true,name:u.name,email:u.email,order,checkout:order&&latest(u.company)?.reason==='Em análise'?checkoutURL(order.plan,'implantacao',order.ref):''}
  }
  let cid=u.company,uid=u.id,c=cid?JSON.parse(u.cfg):null,customer=role==='cliente',manager=role==='empresa'
@@ -263,7 +279,7 @@ async function api(req,res,role,op,b){
  r.billingAlerts=recurring.alerts()
  for(const p of r.orders){
   p.billing=recurring.view(p.company)
-  p.payment=one('SELECT result FROM setup_paid WHERE company=? ORDER BY at DESC LIMIT 1',p.company)?.result
+  p.payment=one("SELECT result FROM setup_paid WHERE company=? ORDER BY (result='ativada') DESC,at DESC LIMIT 1",p.company)?.result
   for(const kind of ['briefing','welcome']){
    const m=one('SELECT attempts,accepted FROM '+kind+'_mail WHERE company=?',p.company)
    p[kind]=!m?'—':m.accepted?'Aceito pelo Gmail':m.attempts?'Aguardando nova tentativa':'Na fila'
@@ -275,6 +291,7 @@ async function api(req,res,role,op,b){
  if(manager){const p=one('SELECT plan,ref FROM pedidos WHERE company=?',cid);if(p){
   r.billing=recurring.view(cid)
   r.billing.price=monthly[p.plan]
+  r.billing.contact=one('SELECT contact FROM pedidos WHERE company=?',cid).contact
   if(r.billing.status==='Sem assinatura'&&one("SELECT 1 FROM setup_paid WHERE company=? AND result='ativada'",cid)&&!one('SELECT 1 FROM recurring_events WHERE company=? AND review=1',cid)) r.monthly=checkoutURL(p.plan,'mensalidade',p.ref)
  }}
  r.cfg=customer?{...publicCfg(c),...media(c,c.services.length),...locationFields(c)}:c; if(customer)r.messages=inbox(u,c)
@@ -304,6 +321,8 @@ async function api(req,res,role,op,b){
  audit(op,uid);return {ok:true}
  }
  if(role==='admin'&&op==='contract'){
+ if(b.status==='Ativa')check(!gate.reason(id),'Aguardando regularização pela Kiwify.',409)
+ run('DELETE FROM auto_hold WHERE company=?',id)
  let old=latest(id);check(old&&['Ativa','Pausada','Cancelada'].includes(b.status)&&Number.isSafeInteger(b.fee)&&b.fee>=0&&b.fee<=100000000,'Confira o valor da assinatura.',400)
  let reason=b.status==='Cancelada'?textValue(b.reason,500):''
  if(old.status===b.status&&old.status==='Cancelada')run('UPDATE contracts SET reason=?,fee=? WHERE id=?',reason,b.fee,old.id)
@@ -341,6 +360,7 @@ async function api(req,res,role,op,b){
 
  if(role==='admin'){
  if(op==='toggle'){
+ check(!gate.reason(id),'Aguardando regularização pela Kiwify.',409)
  check(one('SELECT id FROM companies WHERE id=?',id))
  run('UPDATE companies SET active=1-active WHERE id=?',id);subscribe(id,one('SELECT active FROM companies WHERE id=?',id).active?'Ativa':'Pausada',latest(id).fee)
  run('DELETE FROM sessions WHERE uid IN (SELECT id FROM users WHERE company=?)',id)

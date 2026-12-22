@@ -26,7 +26,7 @@ test('Não perde pedidos se o Gmail falhar e retoma sem repetir os aceitos',asyn
  assert.equal(sent,1)
  db.close()
 })
-test('Formulário salva três planos, redireciona sem aguardar o SMTP e não envia senha',async t=>{
+test('Três planos, envio sem senha e acesso real por sessão após vencimentos, estornos e regularização',async t=>{
  const token=randomUUID(),orders=[]
  process.env.KIWIFY_WEBHOOK_TOKEN=token
  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'reuna-'))
@@ -63,10 +63,10 @@ test('Formulário salva três planos, redireciona sem aguardar o SMTP e não env
    assert.ok(JSON.parse(m.attachments[0].content).agenda.services.length)
  }
  assert.equal(gmail({},()=>{}),null)
- const notify=(event,key=token)=>new Promise((resolve,reject)=>{
+ const notify=(event,key=token,route="/kiwify")=>new Promise((resolve,reject)=>{
   const raw=JSON.stringify(event,null,2)
   const sig=createHmac('sha1',key).update(raw).digest('hex')
-  const req=http.request({hostname:'127.0.0.1',port:server.address().port,path:'/kiwify?signature='+sig,method:'POST',headers:{host:'127.0.0.1:0','content-type':'application/json'}},r=>{r.resume();r.on('end',()=>resolve(r.statusCode))})
+  const req=http.request({hostname:'127.0.0.1',port:server.address().port,path:route+'?signature='+sig,method:'POST',headers:{host:'127.0.0.1:0','content-type':'application/json'}},r=>{r.resume();r.on('end',()=>resolve(r.statusCode))})
   req.on('error',reject);req.end(raw)
  })
  const read=new DatabaseSync(path.join(tmp,'reuna.sqlite'),{readOnly:true})
@@ -74,6 +74,7 @@ test('Formulário salva três planos, redireciona sem aguardar o SMTP e não env
  const count=()=>read.prepare('SELECT count(*) n FROM companies WHERE active=1').get().n
  for(const [i,{body,result}] of orders.entries()){
   const approved={webhook_event_type:'order_approved',order_status:'paid',order_id:randomUUID(),TrackingParameters:{sck:result.ref},Customer:{email:body.email},Product:{product_id:'6d9e1fb0-fd01-11f1-848b-51a5152e16dd'},Commissions:{charge_amount:[14900,29900,49900][i],currency:'BRL'}}
+  orders[i].approved=approved
   assert.equal(await notify(approved,randomUUID()),401)
   for(const override of [{order_status:'waiting_payment'},{webhook_event_type:'order_rejected'},{Customer:{email:'outra@example.invalid'}},{Product:{}},{TrackingParameters:{}},{Commissions:{charge_amount:1}},{Subscription:{}}]){
    assert.equal(await notify({...approved,...override,order_id:randomUUID()}),200)
@@ -89,4 +90,57 @@ test('Formulário salva três planos, redireciona sem aguardar o SMTP e não env
   assert.ok(!JSON.stringify(welcome).includes(body.pass))
  }
  assert.equal(read.prepare('SELECT count(*) n FROM welcome_mail WHERE accepted IS NOT NULL').get().n,3)
+ const {body,result,approved}=orders[0]
+ const post=async(role,op,body,cookie='')=>new Promise((ok,no)=>{
+  const req=http.request({hostname:'127.0.0.1',port:server.address().port,path:'/api/'+role+'/'+op,method:'POST',headers:{host:'127.0.0.1:0',origin:'http://127.0.0.1:0','content-type':'application/json',cookie}},r=>{
+   let v='';r.on('data',d=>v+=d);r.on('end',()=>ok({code:r.statusCode,cookie:r.headers['set-cookie']?.[0].split(';')[0],...JSON.parse(v)}))
+  })
+  req.on('error',no);req.end(JSON.stringify(body))
+ })
+ const owner=await post('empresa','login',body)
+ const client=await post('cliente','register',{slug:body.cfg.slug,name:'Teste',pass:body.pass,email:'client@example.invalid'})
+ const state=()=>post('empresa','state',{},owner.cookie)
+ assert.ok(owner.cookie&&client.cookie)
+ const bill=async event=>assert.equal(await notify(event,token,'/kiwify/mensalidade'),200)
+ const sid=randomUUID(),sub={id:sid,status:'active',customer_access:{access_until:new Date(Date.now()+86400000).toISOString()}}
+ const first={...approved,Product:{product_id:'74c10f00-fd01-11f1-bf84-75c5589e4715'},Commissions:{currency:'BRL',charge_amount:6990},order_id:randomUUID(),subscription_id:sid,Subscription:sub}
+ await bill(first)
+ assert.equal((await state()).billing.status,'Em dia')
+ await bill({...first,webhook_event_type:'subscription_canceled',Subscription:{...sub,status:'canceled'}})
+ assert.equal(count(),3)
+ const writer=new DatabaseSync(path.join(tmp,'reuna.sqlite'))
+ t.after(()=>writer.close())
+ writer.prepare('UPDATE recurring SET until_ms=? WHERE sid=?').run(Date.now()-1,sid)
+ const blocked=await state()
+ assert.equal(blocked.pending,true);assert.equal(blocked.jobs,undefined)
+ assert.ok(blocked.checkout.endsWith('AdBIQSq?sck='+result.ref))
+ assert.equal(count(),2)
+ assert.equal((await post('cliente','state',{},client.cookie)).code,401)
+ assert.equal((await post('empresa','ticket',{body:'exemplo'},owner.cookie)).code,403)
+ const secondId=randomUUID()
+ const second={...first,subscription_id:secondId,Subscription:{...sub,id:secondId},order_id:randomUUID(),approved_date:new Date(Date.now()+1000).toISOString()}
+ await bill(second);assert.equal(count(),3)
+ await bill({...first,webhook_event_type:'order_refunded',order_status:'refunded'})
+ assert.equal(count(),3)
+ await bill({...second,webhook_event_type:'order_refunded',order_status:'refund_requested'})
+ assert.equal(count(),3)
+ await bill({...second,webhook_event_type:'order_refunded',order_status:'refunded'})
+ assert.equal(count(),2)
+ await notify({...approved,webhook_event_type:'order_refunded',order_status:'refunded'})
+ assert.equal((await state()).setup,true)
+ await notify({...approved,order_id:randomUUID()})
+ assert.equal(count(),2)
+ assert.equal((await state()).setup,false)
+ const thirdId=randomUUID(),third={...second,order_id:randomUUID(),subscription_id:thirdId,Subscription:{...sub,id:thirdId},approved_date:new Date(Date.now()+3000).toISOString()}
+ await bill(third);assert.equal(count(),3)
+ writer.prepare('UPDATE recurring SET until_ms=? WHERE sid=?').run(Date.now()-1,thirdId)
+ const late={...third,order_id:randomUUID(),order_status:'refused',webhook_event_type:'subscription_late',updated_at:new Date(Date.now()+4000).toISOString()}
+ await bill(late);assert.equal(count(),2)
+ assert.equal((await state()).checkout,'')
+ const renewal={...third,order_id:randomUUID(),webhook_event_type:'subscription_renewed',approved_date:new Date(Date.now()+5000).toISOString()}
+ await bill(renewal);assert.equal(count(),3)
+ assert.equal((await state()).billing.status,'Em dia')
+ writer.exec("UPDATE companies SET active=0 WHERE id=1;INSERT INTO contracts(company,status,reason,fee) VALUES(1,'Pausada','Manual',6990)")
+ await bill({...renewal,order_id:randomUUID(),Subscription:{...renewal.Subscription,customer_access:{access_until:new Date(Date.now()+172800000).toISOString()}}})
+ assert.equal(count(),2)
 })

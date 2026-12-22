@@ -1,6 +1,6 @@
 import {createHash,createHmac,timingSafeEqual} from 'node:crypto'
 const product='6d9e1fb0-fd01-11f1-848b-51a5152e16dd'
-export function payments({db,one,run,tx,latest,subscribe,price,monthly,token,mail,trial,recurring}){
+export function payments({db,one,run,tx,latest,subscribe,price,monthly,token,mail,trial,recurring,onChange=()=>{}}){
  db.exec(`CREATE TABLE IF NOT EXISTS setup_paid(
  order_id TEXT PRIMARY KEY, company INTEGER REFERENCES pedidos(company), result TEXT NOT NULL, at INTEGER NOT NULL);
  CREATE UNIQUE INDEX IF NOT EXISTS one_activation ON setup_paid(company) WHERE result='ativada';`)
@@ -8,6 +8,21 @@ export function payments({db,one,run,tx,latest,subscribe,price,monthly,token,mai
  const configured=typeof token==='string'&&token.trim().length>=16
  function accept(e){
   const id=e?.order_id
+  if(e?.Product?.product_id===product&&typeof id==='string'&&id.length<=120){
+   const refund=['order_refunded','compra_reembolsada'].includes(e.webhook_event_type)&&e.order_status==='refunded'
+   const disputed=['chargeback','order_chargeback'].includes(e.webhook_event_type)
+   if(refund||disputed)return tx(()=>{
+    const previous=one('SELECT company,result FROM setup_paid WHERE order_id=?',id)
+    if(!previous){
+     // Um estorno recebido antes da aprovação impede ativação pelo evento atrasado.
+     run('INSERT INTO setup_paid VALUES(?,NULL,?,?)',id,'Estorno anterior à aprovação',Date.now())
+     return
+    }
+    if(previous.result!=='ativada')return
+    run('UPDATE setup_paid SET result=? WHERE order_id=?',refund?'Implantação reembolsada':'Implantação contestada',id)
+    onChange(previous.company)
+   })
+  }
   if(e?.webhook_event_type!=='order_approved'||e.order_status!=='paid'||e.Product?.product_id!==product||e.Subscription||e.subscription_id)return
   if(typeof id!=='string'||!id.trim()||id.length>120)return
   tx(()=>{
@@ -24,7 +39,7 @@ export function payments({db,one,run,tx,latest,subscribe,price,monthly,token,mai
      !one("SELECT 1 FROM setup_paid WHERE company=? AND result='ativada'",p.company)
     if(e.Customer?.email?.trim?.().toLowerCase()!==p.contact)result='E-mail divergente'
     else if(!Number.isSafeInteger(amount)||(!discounted&&amount!==price[p.plan]*100)||e.Commissions?.currency&&e.Commissions.currency!=='BRL')result='Verificar valor'
-    else if(current?.status!=='Pausada'||current.reason!=='Em análise'||one('SELECT active FROM companies WHERE id=?',p.company).active)result='Conferir pagamento adicional'
+    else if(current?.status!=='Pausada'||!['Em análise','Implantação reembolsada','Implantação contestada'].includes(current.reason)||one('SELECT active FROM companies WHERE id=?',p.company).active)result='Conferir pagamento adicional'
     else {
      run('UPDATE companies SET active=1 WHERE id=?',p.company)
      subscribe(p.company,'Ativa',Math.round(monthly[p.plan]*100),'Implantação aprovada na Kiwify')
@@ -33,6 +48,7 @@ export function payments({db,one,run,tx,latest,subscribe,price,monthly,token,mai
     }
    }
    run('INSERT INTO setup_paid VALUES(?,?,?,?)',id,p?.company??null,result,Date.now())
+   if(result==='ativada')onChange(p.company)
   })
   setImmediate(mail.drain)
  }

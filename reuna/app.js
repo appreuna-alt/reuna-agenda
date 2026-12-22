@@ -92,16 +92,16 @@ function monthlyPanel(){
  const b=state.billing
  if(!b)return ''
  return `<article><h2>Mensalidade · ${money(b.price)}</h2>${billInfo(b)}
- ${state.monthly?`<p>Para renovar automaticamente, escolha cartão de crédito e use ${esc(state.email)}. A primeira mensalidade será cobrada na contratação.</p><a class="btn action" href="${esc(state.monthly)}">Assinar na Kiwify</a><p>Já assinou? Atualize a página após a confirmação. Não repita o pagamento.</p>`:b.status==='Em dia'?'':b.status==='Cancelada'?'<p>A renovação foi encerrada. Para voltar, fale com a Reúna.</p>':'<p>Confira a cobrança na Kiwify ou fale com a Reúna antes de pagar novamente.</p>'}</article>`
+ ${state.monthly?`<p>Para renovar automaticamente, escolha cartão de crédito e use ${esc(b.contact)}. A primeira mensalidade será cobrada na contratação.</p><a class="btn action" href="${esc(state.monthly)}">Assinar na Kiwify</a><p>Já assinou? Atualize a página após a confirmação. Não repita o pagamento.</p>`:b.status==='Em dia'?'':b.status==='Cancelada'?'<p>A renovação foi encerrada. Sua agenda segue disponível até o fim do período pago.</p>':'<p>Confira a cobrança na Kiwify ou fale com a Reúna antes de pagar novamente.</p>'}</article>`
 }
 function billingBoard(){
  const list=state.orders.filter(p=>p.payment==='ativada'||p.billing.status!=='Sem assinatura').sort((a,b)=>Number(b.billing.status==='Em atraso')-Number(a.billing.status==='Em atraso'))
  const paid=list.filter(p=>p.billing.status==='Em dia')
  return `<section class=orderlist><h2>Mensalidades · Kiwify</h2>
  <div class=grid>${['Em dia','Em atraso','Cancelada','Sem assinatura','A confirmar'].map(k=>stat(list.filter(p=>p.billing.status===k).length,k)).join('')}${stat(money(paid.reduce((n,p)=>n+p.billing.amount,0)/100),'Mensalidades em dia')}</div>
- ${list.map(p=>`<div class=list><b>${esc(p.name)} · ${plans[p.plan]}</b><br>${esc(p.contact)}<p>${billInfo(p.billing)}</p></div>`).join('')||'<p>Aguardando a primeira implantação.</p>'}
+ ${list.map(p=>`<div class=list><b>${esc(p.name)} · ${plans[p.plan]}</b><br>${esc(p.contact)}<p>${billInfo(p.billing)} · Agenda ${p.active?"ativa":"pausada"}</p></div>`).join('')||'<p>Aguardando a primeira implantação.</p>'}
  ${state.billingAlerts.length?'<h3>Conferir na Kiwify</h3>'+state.billingAlerts.map(x=>'<p>'+esc(x.result)+' · '+esc(x.oid||'Sem referência')+' · '+billDate(x.at)+'</p>').join(''):''}
- <small>O acesso à agenda é gerenciado separadamente. Alterar o acesso aqui não cancela a cobrança na Kiwify.</small></section>`
+ <small>O acesso pausa ao fim do período pago ou no estorno confirmado. Alterar o acesso aqui não cancela a cobrança na Kiwify.</small></section>`
 }
 function orders(){
  const orders=state.orders||[]
@@ -163,6 +163,16 @@ function photoOpen(i){
 }
 
 function paint(){
+ if(state.pending&&state.hold){
+ const o=state.order
+ const why=state.billing.status==='A confirmar'?'O período pago terminou e ainda não recebemos a confirmação da renovação.':state.hold
+ main.innerHTML=`<section class=login><em>${esc(state.name)} · ${plans[o.plan]}</em><h1>Agenda pausada</h1>
+ <p>${esc(why)}</p><p>Seus dados e reservas estão preservados. O acesso volta automaticamente assim que a Kiwify confirmar a regularização de todas as pendências.</p>
+ ${state.checkout?`<p>Use o e-mail ${esc(o.contact)}.</p><a class="btn action" href="${esc(state.checkout)}">${state.setup?'Regularizar implantação · R$ '+setup[o.plan]:'Assinar novamente · R$ '+fees[o.plan]+'/mês'}</a>`:'<p>Abra o e-mail da assinatura da Kiwify e use Gerenciar assinatura para conferir o pagamento ou atualizar a forma de cobrança.</p>'}
+ <p>Já pagou? Aguarde a confirmação. Não pague de novo.</p><a href="mailto:appreuna@gmail.com">Falar com a Reúna</a>
+ <div class=row>${btn('Atualizar','refresh')+btn('Sair','logout')}</div></section>`
+ return
+ }
  if(state.pending){
  main.innerHTML='<h1>'+esc(state.name)+'</h1><article><h2>Agenda aguardando liberação</h2>'+(state.order?'<p>Pedido '+esc(state.order.ref.slice(0,10))+' · Plano '+plans[state.order.plan]+'</p>':'')+'<p>Em caso de dúvida, fale com a Reúna pelo e-mail appreuna@gmail.com.</p>'+(state.checkout?'<p><a class="btn action" href="'+esc(state.checkout)+'">Pagar implantação na Kiwify</a></p><small>Use o e-mail do briefing. Se já pagou, clique em Atualizar após a confirmação. Não repita o pagamento.</small>':'')+'</article>'+btn('Atualizar','refresh')+btn('Sair','logout');return
  }
@@ -251,3 +261,15 @@ if(role==='cliente')setInterval(async()=>{
  }
  }catch{}
 },15000)
+
+if(role==='empresa'){
+ const refreshAccess=async()=>{
+  if(!state||document.hidden)return
+  try{
+   const {active}=await api('availability')
+   if(state&&active===!!state.pending){tab=0;await load()}
+  }catch{}
+ }
+ setInterval(refreshAccess,30000)
+ document.addEventListener('visibilitychange',refreshAccess)
+}
