@@ -1,4 +1,4 @@
-const $=id=>document.getElementById(id),main=$('main'),role=location.pathname.slice(1),labels={admin:'Administração geral',empresa:'Minha empresa',cliente:'Área do cliente'}
+const $=id=>document.getElementById(id),main=$('main'),inApp=location.pathname.match(/^\/app\/([a-z0-9-]+)\/$/),role=inApp?'cliente':location.pathname.slice(1),labels={admin:'Administração geral',empresa:'Minha empresa',cliente:'Área do cliente'}
 const esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;')
 const fmt=x=>x.split('-').reverse().join('/'),time=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0')
 const money=x=>x.toLocaleString('pt-BR',{style:'currency',currency:'BRL'}),plus=(d,n)=>{let x=new Date(d+'T12:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)}
@@ -7,7 +7,7 @@ const field=(label,n,type='text',v='')=>`<label>${label}<input name="${n}" type=
 const email=field('E-mail','email','email'),pass=field('Senha · mínimo de 12 caracteres','pass','password'),empty='<article>Nada por aqui ainda.</article>'
 const slugField=()=>slug?`<input type=hidden name=slug value="${esc(slug)}">`:field('Identificador da empresa','slug')
 let state,c,tab=0,timer,editing,registering=false,request=0
-const slug=new URLSearchParams(location.search).get('empresa')
+const slug=inApp?inApp[1]:new URLSearchParams(location.search).get('empresa')
 if(role==='cliente'&&new URLSearchParams(location.search).has('avisos'))tab=2
 $('area').textContent=labels[role]||'Central de acesso'
 function crew(c){return c.team.flatMap((n,i)=>{const p=c.people?.[i];return p?.off?[]:esc(n)+(p?.role?' · '+esc(p.role):'')+(p&&c.team.length>1?' · '+p.svcs.map(s=>esc(c.services[s].title)).join(', '):'')}).join('<br>')}
@@ -226,10 +226,10 @@ function paint(){
  main.innerHTML='<h1>'+esc(state.name)+'</h1><article><h2>Agenda aguardando liberação</h2>'+(state.order?'<p>Pedido '+esc(state.order.ref.slice(0,10))+' · Plano '+plans[state.order.plan]+'</p>':'')+'<p>Em caso de dúvida, fale com a Reúna pelo e-mail appreuna@gmail.com.</p>'+(state.checkout?'<p><a class="btn action" href="'+esc(state.checkout)+'">Pagar implantação na Kiwify</a></p><small>Use o e-mail do briefing. Se já pagou, clique em Atualizar após a confirmação. Não repita o pagamento.</small>':'')+'</article>'+btn('Atualizar','refresh')+btn('Sair','logout');return
  }
  
- let tabs=role==='admin'?['Empresas','Nova empresa','Suporte','Assinaturas e planilha']:role==='empresa'?['Agenda','Retornos','Clientes','Configuração','Suporte','Vitrine e preços','Avisos','Caixa','WhatsApp','Meu site']:['Visão geral','Histórico','Avisos','Portfólio']
+ let tabs=role==='admin'?['Empresas','Nova empresa','Suporte','Assinaturas e planilha']:role==='empresa'?['Agenda','Retornos','Clientes','Configuração','Suporte','Vitrine e preços','Avisos','Caixa','WhatsApp','Meu site','App da cliente']:['Visão geral','Histórico','Avisos','Portfólio']
  tabs.push('Conta')
  document.body.style.setProperty('--brand',c?.color||'#4455DE')
- let body=tab===tabs.length-1?()=>profileForm()+(state.waEnabled?'<article><h2>WhatsApp</h2><p>Vincule seu próprio número para gerenciar reservas pelo chat. O link é pessoal e expira em dez minutos.</p>'+btn('Vincular WhatsApp','walink')+'</article>':'')+`<form id=password class=panel><h2>Alterar senha</h2>${esc(state.email)}${field('Senha atual','old','password')+pass+send('Salvar e encerrar outras sessões')}</form>`:({admin:[admin,create,support,report],empresa:[company,crm,clientRecords,settings,support,brand,tips,cashPanel,waPanel,sitePanel],cliente:[customer,()=>jobs(state.jobs.filter(j=>j.status!=='marcado')),messages,portfolio]})[role][tab]
+ let body=tab===tabs.length-1?()=>profileForm()+(state.waEnabled?'<article><h2>WhatsApp</h2><p>Vincule seu próprio número para gerenciar reservas pelo chat. O link é pessoal e expira em dez minutos.</p>'+btn('Vincular WhatsApp','walink')+'</article>':'')+`<form id=password class=panel><h2>Alterar senha</h2>${esc(state.email)}${field('Senha atual','old','password')+pass+send('Salvar e encerrar outras sessões')}</form>`:({admin:[admin,create,support,report],empresa:[company,crm,clientRecords,settings,support,brand,tips,cashPanel,waPanel,sitePanel,appPanel],cliente:[customer,()=>jobs(state.jobs.filter(j=>j.status!=='marcado')),messages,portfolio]})[role][tab]
  if(role==="cliente")return clientPanel(tabs,body)
  if(role==='empresa')return ownerPanel(tabs,body)
  main.innerHTML=`<div class=row><small>${esc(state.email)}</small><div>${btn('Atualizar','refresh')+btn('Sair','logout')}</div></div>${tab===0||tab===tabs.length-1?monthlyPanel():""}<section class=hero>${c?.logo?`<img class=brandlogo alt="Logotipo" src="${c.logo}">`:""}<em>${esc(c?.name||'Estúdio Amaral')} · ${fmt(state.today)}</em><h1>${role==='cliente'?'Olá, '+esc(state.name):esc(state.name)}</h1></section><nav>${tabs.map((t,i)=>btn(t,'tab',i,i===tab?'selected':'')).join('')}</nav><div id=body>${body()}</div>`
@@ -242,7 +242,7 @@ function ownerPanel(tabs,body){
  <div id=body>${tab<0?'<h2>Menu</h2><div class=agMenu>'+tabs.map((t,i)=>btn(t,'tab',i)).join('')+btn('Atualizar','refresh')+btn('Sair','logout')+'</div>':body()}</div>
  <nav class=ownerBar aria-label="Atalhos">${bar.map(([i,t,g])=>`<button type=button data-act=${i<0?'menu':'tab'} data-id=${i} ${tab===i||i<0&&![0,1,2,7].includes(tab)?'aria-current=page':''}>${glyph(g)}${t}</button>`).join('')}</nav>`
 }
-async function load(){state=await api('state');c=state.cfg;paint();await wanted()}
+async function load(){state=await api('state');c=state.cfg;paint();if(role==='empresa'&&c&&state.appIcon!==undefined)appIconSync().catch(()=>{});await wanted()}
 // Quem veio do site já escolheu o serviço.
 let want=new URLSearchParams(location.search).get('servico')
 async function wanted(){
@@ -279,12 +279,13 @@ main.onclick=async e=>{
  if(['export','monthly'].includes(act)){csv(act==='monthly');return}
  if(act.startsWith('ag')){await agendaAct(act,el);return}
  if(act.startsWith('site')){await siteAct(act,id);return}
+ if(act==='appcopy'){await appCopy();return}
  if(act==='menu'){tab=-1;paint();scrollTo(0,0);return}
  if(act==='registering'){registering=!registering;login();return}
  if(act==='photo'){photoOpen(id);return}
  if(act==='tab'){tab=id;await load();scrollTo(0,0);if(role==='empresa'&&!tab)centerDay();return}
  if(act==='refresh'){await load();return}
- if(act==='logout'){await api('logout');location.assign('/'+role+(slug?'?empresa='+encodeURIComponent(slug):''));return}
+ if(act==='logout'){await api('logout');location.assign(inApp?location.pathname:'/'+role+(slug?'?empresa='+encodeURIComponent(slug):''));return}
  if(act==='book'){await book(id);$('body').scrollIntoView();return}
  if(act==='move'){let j=state.jobs.find(x=>x.id===id);await book(j.svc,j);return}
  if(['cancel','toggle'].includes(act)&&!confirm(act==='cancel'?'Cancelar esta reserva? O horário volta a ficar livre.':'Alterar acesso da empresa e encerrar suas sessões?'))return

@@ -7,6 +7,6 @@ self.addEventListener('push',e=>{
 self.addEventListener('notificationclick',e=>{
  e.notification.close()
  const target=new URL(e.notification.data?.url||'/empresa',self.location.origin)
- if(target.origin===self.location.origin&&['/empresa','/cliente'].includes(target.pathname))
+ if(target.origin===self.location.origin&&(['/empresa','/cliente'].includes(target.pathname)||/^\/app\/[a-z0-9-]+\/$/.test(target.pathname)))
   e.waitUntil(clients.openWindow(target.href))
 })
