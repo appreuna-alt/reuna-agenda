@@ -95,16 +95,14 @@ test('Site só aparece depois de publicado e cada empresa mexe apenas no seu',as
  const smart=await call('admin',admin,'sitebuild',{id:b.id,ask:'mais elegante'})
  assert.equal(smart.source,'ia');assert.equal(smart.design.headline,'Feito para você');assert.equal(smart.live,false)
  assert.equal(calls,2)
- // Na ativação, a IA só roda sozinha para quem aceitou o aviso novo.
- for(const [slug,consent,source] of [['velho','privacidade-v1','regras'],['novo','privacidade-v2','ia']]){
-  const x=make(slug),before=calls
-  add('INSERT INTO pedidos VALUES(?,?,?,?,?,1,?,?)',x.id,'2026-12-23','Teste','teste@example.invalid','{}',consent,slug)
-  assert.equal((await call('admin',admin,'contract',{id:x.id,status:'Ativa',fee:12990})).status,200)
-  let made;for(let i=0;i<40&&!(made=db.prepare('SELECT source FROM sites WHERE company=?').get(x.id))?.source?.startsWith(source);i++)await new Promise(r=>setTimeout(r,25))
-  assert.equal(made?.source,source);assert.equal(calls-before,source==='ia'?1:0)
- }
+ // O rascunho automático nunca usa IA, mesmo com a chave ligada.
+ const x=make('novo')
+ add('INSERT INTO pedidos VALUES(?,?,?,?,?,1,?,?)',x.id,'2026-12-23','Teste','teste@example.invalid','{}','privacidade-v2','novo')
+ assert.equal((await call('admin',admin,'contract',{id:x.id,status:'Ativa',fee:12990})).status,200)
+ let made;for(let i=0;i<40&&!(made=db.prepare('SELECT source FROM sites WHERE company=?').get(x.id));i++)await new Promise(r=>setTimeout(r,25))
+ assert.equal(made?.source,'regras');assert.equal(calls,2)
  db.prepare('UPDATE sites SET runs=15 WHERE company=?').run(b.id)
- assert.equal((await call('admin',admin,'sitebuild',{id:b.id})).status,429);assert.equal(calls,3)
+ assert.equal((await call('admin',admin,'sitebuild',{id:b.id})).status,429);assert.equal(calls,2)
 
  assert.equal((await own('sitehide')).live,false);assert.equal((await ask('GET','/e/a')).status,302)
  await own('sitepublish');db.prepare('UPDATE companies SET active=0 WHERE id=?').run(a.id)
