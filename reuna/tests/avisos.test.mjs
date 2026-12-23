@@ -23,7 +23,7 @@ test('Avisos separados, horário, reinício, teste individual e desativação',a
  for(const i of [1,2])g.change(1,i,{},'device',sub(i))
  await g.morning();assert.equal(sent.length,0)
  min=420;await g.morning();assert.equal(sent.length,1);assert.equal(sent[0][1].url,'/empresa')
- min=540;await g.morning();assert.equal(sent[1][1].url,'/cliente?empresa=luz&avisos=1')
+ min=540;await g.morning();assert.equal(sent[1][1].url,'/app/luz/?avisos=1')
  await gestao(opts).morning();assert.equal(sent.length,2)
  await assert.rejects(g.testDevice(1,1,sub(2).endpoint))
  await g.testDevice(1,2,sub(2).endpoint);assert.equal(sent.length,3)
