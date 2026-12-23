@@ -231,7 +231,7 @@ async function onboard(b,req){
  const cid=createCompany(cfg,email,h),ref=rand()
  run('UPDATE companies SET active=0 WHERE id=?',cid)
  subscribe(cid,'Pausada',Math.round(monthly[plan]*100),'Em análise')
- run('INSERT INTO pedidos VALUES(?,?,?,?,?,?,?,?)',cid,new Date().toISOString(),owner,email,stored,plan,'privacidade-v1',ref)
+ run('INSERT INTO pedidos VALUES(?,?,?,?,?,?,?,?)',cid,new Date().toISOString(),owner,email,stored,plan,'privacidade-v2',ref)
  run('INSERT INTO requires_monthly VALUES(?)',cid)
  if(b.waConsent===true)wa.consent(cid,cfg.whatsapp)
  const checkout=checkoutURL(plan,'implantacao',ref)

@@ -155,12 +155,12 @@ export function sites({db,one,run,tx,check,today,env=process.env,request=fetch})
   const c=cfg(id),r=row(id),d=r?fit(JSON.parse(r.draft),c):rules(c),live=r?.live?fit(JSON.parse(r.live),c):null
   return {design:d,html:page(c,d),source:r?.source||'regras',live:!!live,changed:!live||JSON.stringify(live)!==JSON.stringify(d),smart:smart(),options,slug:c.slug,photos:(c.photos||[]).map((p,i)=>p.caption==='@capa'?'Foto do espaço':p.caption||c.services[p.svc].title+' · foto '+(i+1))}
  }
- async function build(id,ask=''){
+ async function build(id,ask='',ai=smart()){
   const c=cfg(id),r=row(id),before=r?.updated,base=rules(c,ask)
   // Um pedido de ajuste parte do que já existe e preserva os textos.
   const current=ask&&r?fit(JSON.parse(r.draft),c):null
   let d=current?{...base,color:current.color,headline:current.headline,intro:current.intro,about:current.about,cover:current.cover,order:current.order}:base,source='regras'
-  if(smart()){
+  if(ai){
    tx(()=>{
     if(!r&&!row(id))save(id,d,'regras')
     const x=row(id),n=x.day===today()?x.runs:0
@@ -181,7 +181,11 @@ export function sites({db,one,run,tx,check,today,env=process.env,request=fetch})
   files(id){const c=cfg(id);return {logo:c.logo||'',photos:c.photos||[]}},
   // Na ativação, monta o rascunho sem publicar e sem passar por cima de ajustes.
   async wake(id){
-   try{const r=row(id);if(one('SELECT active FROM companies WHERE id=?',id)?.active&&(!r||smart()&&r.source==='regras'&&!r.live))await build(id)}catch{console.error('Reúna: falha ao montar rascunho do site')}
+   try{
+    // Só usa IA sozinha para quem aceitou o aviso de privacidade que explica esse uso.
+    const r=row(id),ai=smart()&&!!one("SELECT 1 FROM pedidos WHERE company=? AND consent='privacidade-v2'",id)
+    if(one('SELECT active FROM companies WHERE id=?',id)?.active&&(!r||ai&&r.source==='regras'&&!r.live))await build(id,'',ai)
+   }catch{console.error('Reúna: falha ao montar rascunho do site')}
   },
   edit(id,b){const c=cfg(id),r=row(id);save(id,clean(b,c,r?fit(JSON.parse(r.draft),c):rules(c)),'ajuste')},
   publish(id){if(!row(id))save(id,rules(cfg(id)),'regras');run('UPDATE sites SET live=draft WHERE company=?',id)},
