@@ -37,7 +37,7 @@ async function picture(file,logo=false){
 const opt=(l,n,v='',type='text')=>`<label>${l}<input name="${n}" type="${type}" value="${esc(v||'')}"></label>`
 const cb=(n,l,on)=>`<label><input type=checkbox name="${n}" ${on?'checked':''}> ${l}</label>`
 function waStatus(key){
- return ({desconectado:'Sem envio · canal não configurado na ativação',aguardando:'Aguardando assinatura',fila:'Aguardando envio',incerto:'Conferir envio na Meta',falha:'Envio recusado',failed:'Falha de entrega',suprimido:'Envio suspenso',aceito:'Aceito pela Meta',sent:'Enviado',delivered:'Entregue',read:'Lido'})[key]||'Sem autorização'
+ return ({desconectado:'Sem envio · canal não configurado',aguardando:'Aguardando assinatura',fila:'Aguardando envio',incerto:'Conferir envio na Meta',falha:'Envio recusado',failed:'Falha de entrega',suprimido:'Envio suspenso',aceito:'Aceito pela Meta',sent:'Enviado',delivered:'Entregue',read:'Lido'})[key]||'Sem autorização'
 }
 function waPanel(){
  const w=state.whatsapp
@@ -49,7 +49,8 @@ function waPanel(){
  <p>Entre no painel para conferir serviços, equipe e horários antes de compartilhar o link com suas clientes. Para interromper os avisos, responda SAIR.</p>
  <a href="/empresa">Abrir painel</a></section><small>Exemplo ilustrativo. O texto final depende da aprovação da Meta.</small></article>
  <article><em>Atendimento da sua empresa</em><h2>${w.phone?'+'+esc(w.phone):'Conecte seu WhatsApp'}</h2>
- ${w.phone?`<p>${w.ai?'Interpretação por IA configurada':'Atendimento por menu'} · Agenda, remarcações e cancelamentos.</p><a class="btn action" href="https://wa.me/${esc(w.phone)}?text=MENU">Abrir conversa</a>`:'<p>O telefone do briefing é um contato. Para atender por ele, solicite a conexão oficial da Meta pelo suporte. Não envie senhas ou chaves.</p>'+btn('Abrir suporte','tab',4)}
+ ${w.phone?`<p>${w.ai?'Interpretação por IA configurada':'Atendimento por menu'} · Agenda, remarcações e cancelamentos.</p><a class="btn action" href="https://wa.me/${esc(w.phone)}?text=MENU">Abrir conversa</a>`:w.connect?'<p>Conecte o número que já está no seu WhatsApp Business. Ele continua no celular e a assistente passa a responder agenda, preços, remarcações e cancelamentos.</p><a class="btn action" href="/conectar">Conectar meu WhatsApp</a>':'<p>A conexão depende da liberação da Meta para a Reúna. Avisaremos quando estiver disponível. Não envie senhas ou chaves.</p>'}
+ ${w.own?(w.expires?`<p>${w.expires<Date.now()?'<b>A autorização venceu. Desconecte e conecte de novo.</b>':'Autorização da Meta até '+new Date(w.expires).toLocaleDateString('pt-BR')+'. Depois, conecte de novo.'}</p>`:'')+btn('Desconectar assistente','wadisconnect'):''}
  <p>${w.errors} envio(s) para conferir nos últimos sete dias.</p></article>
  <article><h2>Atendimento humano</h2><p>O robô pausa quando a cliente pede a equipe. Atenda pelo canal oficial antes de retomar.</p>${w.human.map(n=>'<div class=list>+'+esc(n)+btn('Retomar assistente','waresume',n)+'</div>').join('')||'Nenhum pedido pendente.'}</article>`
 }
@@ -128,7 +129,7 @@ function orders(){
  <p>Gmail · ${esc(state.integrations.email)}<br>Kiwify · ${state.integrations.signed?'Verificação de assinatura configurada':'Aguardando token'}${state.integrations.received?' · Último evento assinado desde o reinício em '+new Date(state.integrations.received).toLocaleString('pt-BR'):''}. Confira na Kiwify qualquer pagamento sem confirmação antes de liberar o acesso manualmente.</p>
  ${state.integrations.unlinked.length?'<p>Pagamentos sem referência de briefing · '+state.integrations.unlinked.map(esc).join(', ')+'</p>':''}<p>Use o mesmo e-mail no briefing e no pagamento.</p>
  ${orders.map(p=>{const co=state.companies.find(x=>x.id===p.company),cfg=co.cfg
- return `<article><em>${esc(p.created.slice(0,10).split('-').reverse().join('/'))} · ${esc(p.ref.slice(0,10))}</em><h2>${esc(p.name)}</h2><p>${esc(p.owner)} · ${esc(p.contact)} · ${esc(cfg.whatsapp||cfg.phone||'')}</p><p>${plans[p.plan]} · Implantação R$ ${setup[p.plan]} · R$ ${fees[p.plan]}/mês</p><p>Implantação · ${esc(p.payment||"Sem confirmação automática")}<br>Briefing para a Reúna · ${esc(p.briefing)}<br>Acesso por e-mail · ${esc(p.welcome)}<br>WhatsApp · ${waStatus(p.waWelcome)}</p><details><summary>Conferir briefing</summary><p>${esc(cfg.sector)}</p><p>${crew(cfg)}</p>${brief(cfg)}${cfg.services.map(s=>esc(s.title)+' · '+money(s.price)).join('<br>')}<p>${btn('Baixar original com imagens','original',p.company)}</p></details>${contract(co)}</article>`}).join('')||'<p>Nenhum pedido recebido ainda.</p>'}
+ return `<article><em>${esc(p.created.slice(0,10).split('-').reverse().join('/'))} · ${esc(p.ref.slice(0,10))}</em><h2>${esc(p.name)}</h2><p>${esc(p.owner)} · ${esc(p.contact)} · ${esc(cfg.whatsapp||cfg.phone||'')}</p><p>${plans[p.plan]} · Implantação R$ ${setup[p.plan]} · R$ ${fees[p.plan]}/mês</p><p>Implantação · ${esc(p.payment||"Sem confirmação automática")}<br>Briefing para a Reúna · ${esc(p.briefing)}<br>Acesso por e-mail · ${esc(p.welcome)}<br>WhatsApp após o briefing · ${waStatus(p.waBrief)}<br>WhatsApp na ativação · ${waStatus(p.waWelcome)}</p><details><summary>Conferir briefing</summary><p>${esc(cfg.sector)}</p><p>${crew(cfg)}</p>${brief(cfg)}${cfg.services.map(s=>esc(s.title)+' · '+money(s.price)).join('<br>')}<p>${btn('Baixar original com imagens','original',p.company)}</p></details>${contract(co)}</article>`}).join('')||'<p>Nenhum pedido recebido ainda.</p>'}
  <details><summary>Kiwify · Ofertas e links</summary><form method=post id=offers class=offers><p>Cadastre os produtos na Kiwify e use os links públicos. Campos vazios desativam as cobranças. Nenhuma senha ou chave é necessária.</p>
  ${plans.map((n,i)=>`<h3>Reúna ${n}</h3><p>Agenda para até ${[1,4,10][i]} profissional(is) e ${[10,20,30][i]} serviços. Implantação com personalização e uma rodada de ajustes. A primeira mensalidade libera a agenda após a implantação.</p>`+['implantacao','mensalidade'].map((kind,j)=>opt('Reúna '+n+' · '+(j?'Mensalidade de R$ '+fees[i]:'Implantação de R$ '+setup[i]),'url'+(i*2+j),state.offers.find(o=>o.plan===i&&o.kind===kind)?.url||'','url')).join('')).join('')}
  ${send('Salvar links da Kiwify')}</form></details></section>`
@@ -268,6 +269,7 @@ main.onclick=async e=>{
  let {act,id}=el.dataset;id=+id;el.disabled=true
  try{
  if(act.startsWith('member')){memberAct(act,id,el);return}
+ if(act==='wadisconnect'){if(!confirm('Desconectar a assistente? Seu WhatsApp continua no celular e o robô para de responder.'))return;await api(act);await load();toast('Assistente desconectada.');return}
  if(act==='walink'){const r=await api('walink');location.assign(r.url);return}
  if(act==='waresume'){await api('waresume',{sender:el.dataset.id});await load();return}
  if(act==='pushTest'){await deviceNotice(false,true);return}

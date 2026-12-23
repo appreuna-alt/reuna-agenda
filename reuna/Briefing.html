@@ -104,13 +104,13 @@ $('brief').onsubmit=async e=>{e.preventDefault();$('done').textContent=$('err').
  const b=await r.json()
  if(!r.ok)throw Error(b.error)
  if(!b.checkout)throw Error('O briefing foi recebido, mas o checkout está indisponível. Fale com a Reúna antes de enviar novamente.')
- $('done').textContent='Briefing recebido. Abrindo o pagamento seguro na Kiwify…'
+ $('done').textContent=b.preview?'Briefing recebido. Seu site já foi montado. Abrindo a prévia…':'Briefing recebido. Abrindo o pagamento seguro na Kiwify…'
  const payment=document.createElement('a')
  payment.href=b.checkout
  payment.textContent='Continuar para o pagamento'
  $('done').append(' ',payment)
  $('next').hidden=$('prev').hidden=true
- location.assign(b.checkout)
+ location.assign(b.preview||b.checkout)
  }catch(e){$('err').textContent=e.message}}
 const query=new URLSearchParams(location.search)
 const planAsked=['0','1','2'].includes(query.get('plano'))
@@ -250,9 +250,9 @@ function show(focus=true){
  $('count').textContent=number+' de '+total
  $('progress').style.width=number/total*100+'%'
  $('prev').disabled=pos===0&&!editingReview
- $('next').textContent=k==='review'?(reg?'Enviar briefing e ir ao pagamento':'Baixar briefing'):editingReview&&k!=='services'?'Voltar à revisão':'Continuar'
+ $('next').textContent=k==='review'?(reg?'Enviar briefing e ver meu site':'Baixar briefing'):editingReview&&k!=='services'?'Voltar à revisão':'Continuar'
  if(k==='review'){
- if(reg){const size=crewRows().length,n=rows().length;let plan=Math.max(chosenPlan,size>4||n>20?2:size>1||n>10?1:0);hint+=' Plano '+planNames[plan]+' · R$ '+setupPrice[plan]+' de implantação e R$ '+monthPrice[plan]+'/mês para ativar a agenda. Sem frete. Ao enviar, sua conta será criada e você seguirá para a Kiwify. Use o mesmo e-mail no pagamento para identificar seu pedido. Depois de pagar a implantação, assine o plano no painel da empresa. A primeira mensalidade libera a agenda. A cobrança se renova todo mês.'}
+ if(reg){const size=crewRows().length,n=rows().length;let plan=Math.max(chosenPlan,size>4||n>20?2:size>1||n>10?1:0);hint+=' Plano '+planNames[plan]+' · R$ '+setupPrice[plan]+' de implantação e R$ '+monthPrice[plan]+'/mês para ativar a agenda. Sem frete. Ao enviar, sua conta será criada, você verá a prévia do seu site e poderá seguir para o pagamento na Kiwify. Use o mesmo e-mail no pagamento para identificar seu pedido. Depois de pagar a implantação, assine o plano no painel da empresa. A primeira mensalidade libera a agenda. A cobrança se renova todo mês.'}
 
  steps.slice(0,-1).forEach(([key],i)=>{
  if(key==='skills'&&skip(key))return
@@ -261,7 +261,7 @@ function show(focus=true){
  })
  fields.insertAdjacentHTML('beforeend','<h2>Acesso da empresa</h2><p>Responsável e e-mail de acesso</p>')
  fields.append($('owner'),$('email'))
- fields.insertAdjacentHTML('beforeend','<label>Senha (mínimo de 12 caracteres)<input autocomplete=new-password type=password id=senha minlength=12 maxlength=128 required></label><label>Repita a senha<input autocomplete=new-password type=password id=repetir required></label><p><label><input type=checkbox id=waConsent> Quero receber pelo WhatsApp comercial informado uma confirmação da Reúna quando a assinatura for ativada, com o nome e a logo da empresa, se disponível. Sou responsável por esse número. Opcional. Para parar, responda SAIR.</label></p><p><label><input type=checkbox id=aceite> Autorizo a Reúna a receber este briefing por e-mail e armazená-lo para avaliar o pedido, personalizar a agenda e o site, inclusive com inteligência artificial, e entrar em contato. Tenho permissão para usar as imagens e li o <a target=_blank href="/privacidade">aviso de privacidade</a>.</label></p>')
+ fields.insertAdjacentHTML('beforeend','<label>Senha (mínimo de 12 caracteres)<input autocomplete=new-password type=password id=senha minlength=12 maxlength=128 required></label><label>Repita a senha<input autocomplete=new-password type=password id=repetir required></label><p><label><input type=checkbox id=waConsent> Quero que a assistente virtual da Reúna me chame no WhatsApp comercial informado, agora com a prévia do site e depois quando a assinatura for ativada, com o nome e a logo da empresa, se disponível. Sou responsável por esse número. Opcional. Para parar, responda SAIR.</label></p><p><label><input type=checkbox id=aceite> Autorizo a Reúna a receber este briefing por e-mail e armazená-lo para avaliar o pedido, personalizar a agenda e o site, inclusive com inteligência artificial, e entrar em contato. Tenho permissão para usar as imagens e li o <a target=_blank href="/privacidade">aviso de privacidade</a>.</label></p>')
  }else if(k==='services'){
  if(!rows().length)add()
  idx=Math.min(rows().length-1,idx)

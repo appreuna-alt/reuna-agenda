@@ -1,4 +1,4 @@
-import {createHash} from 'node:crypto'
+import {createHash,randomBytes} from 'node:crypto'
 import {time} from './config.mjs'
 // Site de cada empresa. O briefing (por regras ou por IA) escolhe entre peças prontas:
 // nunca gera HTML, preço, serviço ou depoimento. Só o que está publicado aparece para o público.
@@ -145,6 +145,7 @@ ${parts[order[0]]}${about}${parts[order[1]]}${parts[order[2]]}
 }
 export function sites({db,one,run,tx,check,today,env=process.env,request=fetch}){
  db.exec('CREATE TABLE IF NOT EXISTS sites(company INTEGER PRIMARY KEY REFERENCES companies,draft TEXT NOT NULL,live TEXT,source TEXT NOT NULL,updated INTEGER NOT NULL,day TEXT,runs INTEGER NOT NULL DEFAULT 0)')
+ db.exec('CREATE TABLE IF NOT EXISTS previas(company INTEGER PRIMARY KEY REFERENCES companies,token TEXT UNIQUE NOT NULL,created INTEGER NOT NULL)')
  const smart=()=>!!(env.OPENAI_API_KEY&&env.REUNA_SITE_MODEL)
  const row=id=>one('SELECT * FROM sites WHERE company=?',id)
  const cfg=id=>{const r=one('SELECT cfg FROM companies WHERE id=?',id);check(r,'Empresa não encontrada.',404);return JSON.parse(r.cfg)}
@@ -155,12 +156,12 @@ export function sites({db,one,run,tx,check,today,env=process.env,request=fetch})
   const c=cfg(id),r=row(id),d=r?fit(JSON.parse(r.draft),c):rules(c),live=r?.live?fit(JSON.parse(r.live),c):null
   return {design:d,html:page(c,d),source:r?.source||'regras',live:!!live,changed:!live||JSON.stringify(live)!==JSON.stringify(d),smart:smart(),options,slug:c.slug,photos:(c.photos||[]).map((p,i)=>p.caption==='@capa'?'Foto do espaço':p.caption||c.services[p.svc].title+' · foto '+(i+1))}
  }
- async function build(id,ask='',ai=smart()){
+ async function build(id,ask=''){
   const c=cfg(id),r=row(id),before=r?.updated,base=rules(c,ask)
   // Um pedido de ajuste parte do que já existe e preserva os textos.
   const current=ask&&r?fit(JSON.parse(r.draft),c):null
   let d=current?{...base,color:current.color,headline:current.headline,intro:current.intro,about:current.about,cover:current.cover,order:current.order}:base,source='regras'
-  if(ai){
+  if(smart()){
    tx(()=>{
     if(!r&&!row(id))save(id,d,'regras')
     const x=row(id),n=x.day===today()?x.runs:0
@@ -179,13 +180,27 @@ export function sites({db,one,run,tx,check,today,env=process.env,request=fetch})
  return {
   view,build,smart,
   files(id){const c=cfg(id);return {logo:c.logo||'',photos:c.photos||[]}},
-  // Na ativação, monta o rascunho sem publicar e sem passar por cima de ajustes.
-  async wake(id){
-   try{
-    // Só usa IA sozinha para quem aceitou o aviso de privacidade que explica esse uso.
-    const r=row(id),ai=smart()&&!!one("SELECT 1 FROM pedidos WHERE company=? AND consent='privacidade-v2'",id)
-    if(one('SELECT active FROM companies WHERE id=?',id)?.active&&(!r||ai&&r.source==='regras'&&!r.live))await build(id,'',ai)
-   }catch{console.error('Reúna: falha ao montar rascunho do site')}
+  // Monta o rascunho pelo briefing, sempre por regras. Não publica nem passa por cima de ajustes.
+  wake(id){
+   try{if(!row(id))save(id,rules(cfg(id)),'regras')}
+   catch{console.error('Reúna: falha ao montar rascunho do site')}
+  },
+  // Link secreto para a pessoa ver o próprio layout antes do pagamento. Vale 30 dias.
+  invite(id){
+   this.wake(id)
+   if(!row(id))return ''
+   run('INSERT OR IGNORE INTO previas VALUES(?,?,?)',id,randomBytes(18).toString('hex'),Date.now())
+   return this.invited(id)
+  },
+  invited:id=>one('SELECT token FROM previas WHERE company=? AND created>?',id,Date.now()-30*864e5)?.token||'',
+  preview(token,image){
+   const p=one('SELECT company FROM previas WHERE token=? AND created>?',token,Date.now()-30*864e5),r=p&&row(p.company)
+   if(!r)return null
+   const c=cfg(p.company)
+   if(image!==undefined)return (image<0?c.logo:c.photos?.[image]?.src)||''
+   // As fotos saem pelo link secreto e os botões de agendar ficam sem ação.
+   const html=page(c,fit(JSON.parse(r.draft),c)).replaceAll('src="/e/'+c.slug+'/','src="/previa/'+token+'/').replace(/href="\/(?:cliente|e\/)[^"]*"/g,'href="#"')
+   return {company:p.company,html}
   },
   edit(id,b){const c=cfg(id),r=row(id);save(id,clean(b,c,r?fit(JSON.parse(r.draft),c):rules(c)),'ajuste')},
   publish(id){if(!row(id))save(id,rules(cfg(id)),'regras');run('UPDATE sites SET live=draft WHERE company=?',id)},

@@ -170,10 +170,15 @@ const price=[149,299,499],monthly=[69.9,129.9,249.9]
 
 const site=sites({db,one,run,tx,check,today})
 const onChange=(id,initial=false)=>{gate.sync(id,initial);wa.activate(id);setImmediate(wa.drain);setImmediate(()=>site.wake(id))}
+// O que a assistente da Reúna pode informar a quem enviou o briefing.
+function guide(cid){
+ const p=one('SELECT p.plan,p.ref,c.active,json_extract(c.cfg,\'$.name\') name FROM pedidos p JOIN companies c ON c.id=p.company WHERE p.company=?',cid),token=site.invited(cid)
+ return {name:p.name,active:!!p.active,preview:token?origin+'/previa/'+token:'',checkout:!p.active&&latest(cid)?.reason==='Em análise'?checkoutURL(p.plan,'implantacao',p.ref):''}
+}
 const recurring=billing({db,one,all,run,tx,monthly,onChange})
 const paid=payments({db,one,run,tx,latest,subscribe,price,monthly,awaitingFirst:id=>!!one('SELECT 1 FROM requires_monthly WHERE company=?',id)&&recurring.view(id).status==='Sem assinatura',token:process.env.KIWIFY_WEBHOOK_TOKEN,mail:outbox,recurring,onChange})
 const gate=access({db,one,all,run,tx,latest,subscribe,recurring})
-const wa=whatsapp({db,one,all,run,tx,check,digest,clock,recurring,today,plus,slots,reservation,addUser})
+const wa=whatsapp({db,one,all,run,tx,check,digest,clock,recurring,today,plus,slots,reservation,addUser,guide})
 setInterval(wa.drain,15000).unref()
 setImmediate(wa.drain)
 gate.sweep(true)
@@ -233,12 +238,13 @@ async function onboard(b,req){
  subscribe(cid,'Pausada',Math.round(monthly[plan]*100),'Em análise')
  run('INSERT INTO pedidos VALUES(?,?,?,?,?,?,?,?)',cid,new Date().toISOString(),owner,email,stored,plan,'privacidade-v2',ref)
  run('INSERT INTO requires_monthly VALUES(?)',cid)
- if(b.waConsent===true)wa.consent(cid,cfg.whatsapp)
+ const token=site.invite(cid)
+ if(b.waConsent===true)wa.consent(cid,cfg.whatsapp,token)
  const checkout=checkoutURL(plan,'implantacao',ref)
  check(checkout,'Pagamento indisponível. Tente novamente em instantes.',409)
  outbox.add(cid)
- setImmediate(outbox.drain)
- return {plan,ref,setup:price[plan],monthly:monthly[plan],checkout}
+ setImmediate(outbox.drain);setImmediate(wa.drain)
+ return {plan,ref,setup:price[plan],monthly:monthly[plan],checkout,preview:token?'/previa/'+token:''}
  })
 }
 function throttle(req,scope,n){
@@ -310,6 +316,12 @@ async function api(req,res,role,op,b){
  return tx(()=>{check(session());run('UPDATE users SET hash=? WHERE id=?',h,uid);run('DELETE FROM sessions WHERE uid=?',uid);audit(op,uid);return login(uid)})
  }
  if(customer&&op==='walink'){throttle(req,'walink',10);return wa.link(cid,uid)}
+ if(manager&&op==='waconfig')return {name:c.name,...wa.signup(cid)}
+ if(manager&&op==='waconnect'){
+  throttle(req,'waconnect',5)
+  const r=await wa.connect(cid,b);audit(op,cid);return r
+ }
+ if(manager&&op==='wadisconnect'){await wa.disconnect(cid);audit(op,cid);return {ok:true}}
  if(manager&&op==='waresume'){
   check(typeof b.sender==='string'&&run("UPDATE wa_people SET mode='auto',state='{}' WHERE company=? AND sender=? AND mode='human'",cid,b.sender).changes)
   audit(op,cid);return {ok:true}
@@ -340,7 +352,7 @@ async function api(req,res,role,op,b){
  r.integrations={backup:copies.status(),email:outbox.status(),signed:paid.configured,received:paid.last(),unlinked:all("SELECT order_id FROM setup_paid WHERE company IS NULL ORDER BY at DESC LIMIT 10").map(x=>x.order_id)}
  r.billingAlerts=recurring.alerts()
  for(const p of r.orders){
-  p.waWelcome=wa.summary(p.company).welcome
+  p.waWelcome=wa.summary(p.company).welcome;p.waBrief=wa.summary(p.company).brief
   p.billing=recurring.view(p.company)
   p.payment=setupStatus(one,p.company)
   for(const kind of ['briefing','welcome']){
@@ -495,7 +507,7 @@ const server=http.createServer(async(req,res)=>{
  if(['/kiwify','/kiwify/mensalidade'].includes(path)&&req.method==='POST')return await paid.handle(req,res)
  if(req.method==='GET'){
  const icons=[192,512].map(n=>({src:'/publico/Icone-'+n+'.png',sizes:n+'x'+n,type:'image/png'}))
- if(['/avisos.js','/gestao.js','/agenda.js','/vitrine.js'].includes(path)){res.setHeader('Content-Type','text/javascript');return res.end(fs.readFileSync(root+path.slice(1)))}
+ if(['/avisos.js','/gestao.js','/agenda.js','/vitrine.js','/conectar.js'].includes(path)){res.setHeader('Content-Type','text/javascript');return res.end(fs.readFileSync(root+path.slice(1)))}
  const own=path.match(/^\/e\/([a-z0-9-]{1,40})(?:\/(logo|foto\/([0-7])))?$/)
  if(own){
   if(own[2]){
@@ -508,6 +520,25 @@ const server=http.createServer(async(req,res)=>{
   if(!x.d){res.writeHead(302,{Location:'/cliente?empresa='+own[1]});return res.end()}
   res.setHeader('Content-Type','text/html;charset=utf-8');return res.end(page(x.c,x.d,origin))
  }
+ const draft=path.match(/^\/previa\/([a-f0-9]{36})(?:\/(logo|foto\/([0-7])))?$/)
+ if(draft){
+  res.setHeader('X-Robots-Tag','noindex, nofollow')
+  if(draft[2]){
+   const [,type,data]=/^data:(image\/(?:png|jpeg));base64,(.+)$/.exec(site.preview(draft[1],draft[3]===undefined?-1:Number(draft[3]))||'')||[]
+   check(data,'Imagem não encontrada',404)
+   res.setHeader('Content-Type',type);return res.end(Buffer.from(data,'base64'))
+  }
+  const x=site.preview(draft[1]);check(x,'Prévia não encontrada ou vencida. Entre na área da empresa.',404)
+  const pay=guide(x.company).checkout
+  const bar=`<div style="position:sticky;top:0;z-index:9;background:#1D2132;color:#fff;padding:12px 5%;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;justify-content:space-between;font:16px/1.4 'Helvetica Neue',Arial,sans-serif"><span>Prévia do seu site, montada com o seu briefing. Só quem tem este link vê.</span><a style="background:#4455DE;color:#fff;padding:11px 18px;border-radius:8px;text-decoration:none;font-weight:600" href="${pay?pay.replaceAll('&','&amp;'):'/empresa'}">${pay?'Continuar para o pagamento':'Entrar no painel'}</a></div>`
+  res.setHeader('Content-Type','text/html;charset=utf-8');return res.end(x.html.replace(/<body[^>]*>/,m=>m+bar))
+ }
+ if(path==='/conectar'){
+  // Única página que carrega código da Meta, para a empresa conectar o próprio número.
+  res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' https://connect.facebook.net; connect-src 'self' https://*.facebook.com; frame-src https://*.facebook.com; img-src 'self' data: https://*.facebook.com; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'")
+  res.setHeader('Referrer-Policy','strict-origin-when-cross-origin')
+  res.setHeader('Content-Type','text/html;charset=utf-8');return res.end(fs.readFileSync(root+'conectar.html'))
+ }
  if(path==='/cliente.webmanifest'){
  const slug=new URL(req.url,origin).searchParams.get('empresa')||''
  res.setHeader('Content-Type','application/manifest+json')
@@ -516,7 +547,7 @@ const server=http.createServer(async(req,res)=>{
  }
  if(path==='/empresa.webmanifest'){res.setHeader('Content-Type','application/manifest+json');return res.end(JSON.stringify({name:'Reúna Empresa',short_name:'Reúna',start_url:'/empresa',scope:'/',display:'standalone',theme_color:'#4455de',icons}))}
  if(path==='/briefing'){res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");res.setHeader('Content-Type','text/html;charset=utf-8');return res.end(fs.readFileSync(root+'Briefing.html','utf8').replace(/<label><input type=checkbox id=waConsent>[^<]+<\/label>/,wa.configured?'$&':'<small>Você receberá a confirmação de acesso por e-mail.</small>'))}
- const landingAssets={'/publico/site.css':['site.css','text/css'],'/publico/Favicon.svg':['Favicon.svg','image/svg+xml'],...Object.fromEntries([180,192,512].map(n=>['/publico/Icone-'+n+'.png',['Icone-'+n+'.png','image/png']])),'/publico/Reuna-branco.svg':['Reuna-branco.svg','image/svg+xml'],...Object.fromEntries(['unhas','Cereja','cabelo2','sobrancelhas1','barbearia1','massagem1','fisio1'].map(n=>['/publico/'+n+'.jpg',[n+'.jpg','image/jpeg']]))}
+ const landingAssets={'/publico/site.css':['site.css','text/css'],'/publico/inicio.css':['inicio.css','text/css'],'/publico/inicio.js':['inicio.js','text/javascript'],'/publico/Favicon.svg':['Favicon.svg','image/svg+xml'],...Object.fromEntries([180,192,512].map(n=>['/publico/Icone-'+n+'.png',['Icone-'+n+'.png','image/png']])),'/publico/Reuna-branco.svg':['Reuna-branco.svg','image/svg+xml'],...Object.fromEntries(['unhas','Cereja','cabelo2','sobrancelhas1','barbearia1','massagem1','fisio1'].map(n=>['/publico/'+n+'.jpg',[n+'.jpg','image/jpeg']]))}
  if(landingAssets[path]){let [name,mime]=landingAssets[path];res.setHeader('Content-Type',mime);return res.end(fs.readFileSync(root+'publico/'+name))}
  if(path==='/publico/Reuna.svg'){res.setHeader('Content-Type','image/svg+xml');return res.end(fs.readFileSync(root+'Reuna.svg'))}
  let file=({'/privacidade':'privacidade.html','/app.js':'app.js','/app.css':'app.css'})[path]||(path==='/'?'index.html':['/admin','/empresa','/cliente'].includes(path)?'app.html':null)
