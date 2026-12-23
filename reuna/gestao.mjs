@@ -30,7 +30,7 @@ export function gestao({db,dir,all,one,run,check,today,plus,clock,tx,inbox}){
  }
  return body
  }
- const destination=d=>d.role==='cliente'?'/cliente?empresa='+encodeURIComponent(d.slug)+'&avisos=1':'/empresa'
+ const destination=d=>d.role==='cliente'?'/app/'+encodeURIComponent(d.slug)+'/?avisos=1':'/empresa'
  async function deliver(d,key,payload){
   if(!run("INSERT OR IGNORE INTO deliveries VALUES(?,?,'pendente')",d.endpoint,key).changes)return
   try{

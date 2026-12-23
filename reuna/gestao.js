@@ -1,5 +1,7 @@
-if(['/empresa','/cliente'].includes(location.pathname)){
- const link=document.createElement('link');link.rel='manifest';link.href=location.pathname==='/empresa'?'/empresa.webmanifest':'/cliente.webmanifest?empresa='+encodeURIComponent(new URLSearchParams(location.search).get('empresa')||'');document.head.append(link)
+const appSlug=location.pathname.match(/^\/app\/([a-z0-9-]+)\/$/)?.[1]
+if(appSlug||['/empresa','/cliente'].includes(location.pathname)){
+ const link=document.createElement('link');link.rel='manifest';link.href=location.pathname==='/empresa'?'/empresa.webmanifest':'/cliente.webmanifest?empresa='+encodeURIComponent(appSlug||new URLSearchParams(location.search).get('empresa')||'');document.head.append(link)
+ if(appSlug)document.querySelector('link[rel=apple-touch-icon]').href='/app/'+appSlug+'/icone.png'
 }
 function morningPanel(){
  return `<article class="morning"><small>HOJE · HORÁRIO DE BRASÍLIA</small><h2>Resumo de hoje</h2><p>${esc(state.summary)}</p>

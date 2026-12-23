@@ -15,6 +15,7 @@ import {editTeam,staffFor,examples,validate,time,emailError,addressError} from '
 import {fileURLToPath} from 'node:url'
 import {agenda} from './agenda.mjs'
 import {sites,page} from './site.mjs'
+import {installer} from './instalar.mjs'
 process.umask(0o077)
 process.env.TZ='America/Sao_Paulo'
 const root=fileURLToPath(new URL('.',import.meta.url)),dir=process.env.REUNA_DATA||root+'privado'
@@ -169,6 +170,7 @@ if(sendMail){
 const price=[149,299,499],monthly=[69.9,129.9,249.9]
 
 const site=sites({db,one,run,tx,check,today})
+const install=installer({db,one,run,check,site,root})
 const onChange=(id,initial=false)=>{gate.sync(id,initial);wa.activate(id);setImmediate(wa.drain);setImmediate(()=>site.wake(id))}
 // O que a assistente da Reúna pode informar a quem enviou o briefing.
 function guide(cid){
@@ -363,7 +365,7 @@ async function api(req,res,role,op,b){
  r.offers=all('SELECT * FROM offers')
  r.events=all("SELECT * FROM contracts ORDER BY id");r.companies=all(`SELECT c.id,c.slug,c.active,c.cfg,u.email,(SELECT COUNT(*) FROM users WHERE company=c.id AND role='cliente') clients,(SELECT COUNT(*) FROM bookings WHERE company=c.id AND status='marcado') bookings FROM companies c JOIN users u ON c.id=u.company AND u.role='empresa' ORDER BY c.id DESC`).map(x=>({...x,contract:latest(x.id),profile:profile(one("SELECT id FROM users WHERE company=? AND role='empresa'",x.id).id),cfg:{...JSON.parse(x.cfg),photos:[],logo:''}}))
  }else{
- if(manager){r.whatsapp=wa.summary(cid);r.teamLimit=teamLimit(cid,c)}
+ if(manager){r.appIcon=install.key(cid);r.whatsapp=wa.summary(cid);r.teamLimit=teamLimit(cid,c)}
  if(customer)r.waEnabled=!!wa.summary(cid).phone
  if(manager){const p=one('SELECT plan,ref FROM pedidos WHERE company=?',cid);if(p){
   r.billing=recurring.view(cid)
@@ -441,6 +443,7 @@ async function api(req,res,role,op,b){
  c.services.forEach((s,i)=>s.price=b.values[i]/100)
  run('UPDATE companies SET cfg=? WHERE id=?',JSON.stringify(c),cid);audit(op,cid);return {ok:true}
  }
+ if(manager&&op==='appicon'){throttle(req,'appicon',20);return install.save(cid,b)}
  if(manager&&op==='brand'){
  let next={...c,...media(b,c.services.length),...locationFields(b)}
  check(/^#[a-f0-9]{6}$/i.test(b.color)&&typeof b.color==='string','Confira a cor.',400)
@@ -507,7 +510,9 @@ const server=http.createServer(async(req,res)=>{
  if(['/kiwify','/kiwify/mensalidade'].includes(path)&&req.method==='POST')return await paid.handle(req,res)
  if(req.method==='GET'){
  const icons=[192,512].map(n=>({src:'/publico/Icone-'+n+'.png',sizes:n+'x'+n,type:'image/png'}))
- if(['/avisos.js','/gestao.js','/agenda.js','/vitrine.js','/conectar.js'].includes(path)){res.setHeader('Content-Type','text/javascript');return res.end(fs.readFileSync(root+path.slice(1)))}
+ if(['/avisos.js','/gestao.js','/agenda.js','/vitrine.js','/conectar.js','/instalar.js','/aplicativo.js'].includes(path)){res.setHeader('Content-Type','text/javascript');return res.end(fs.readFileSync(root+path.slice(1)))}
+ const app=path.match(/^\/app\/([a-z0-9-]{1,40})(?:\/(instalar|icone\.png|qr\.svg|))?$/)
+ if(app&&install.serve(res,app[1],app[2],origin))return
  const own=path.match(/^\/e\/([a-z0-9-]{1,40})(?:\/(logo|foto\/([0-7])))?$/)
  if(own){
   if(own[2]){
@@ -542,22 +547,21 @@ const server=http.createServer(async(req,res)=>{
  if(path==='/cliente.webmanifest'){
  const slug=new URL(req.url,origin).searchParams.get('empresa')||''
  res.setHeader('Content-Type','application/manifest+json')
- const x=site.open(slug)
- return res.end(JSON.stringify({name:x?.c?.name||'Reúna Agenda',short_name:x?.c?.name||'Agenda',start_url:'/cliente?empresa='+encodeURIComponent(slug),scope:'/cliente',display:'standalone',theme_color:x?.d?.color||'#4455de',icons}))
+ return res.end(JSON.stringify(install.manifest(slug)||{name:'Reúna Agenda',short_name:'Agenda',start_url:'/cliente?empresa='+encodeURIComponent(slug),scope:'/cliente',display:'standalone',theme_color:'#4455de',icons}))
  }
  if(path==='/empresa.webmanifest'){res.setHeader('Content-Type','application/manifest+json');return res.end(JSON.stringify({name:'Reúna Empresa',short_name:'Reúna',start_url:'/empresa',scope:'/',display:'standalone',theme_color:'#4455de',icons}))}
  if(path==='/briefing'){res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");res.setHeader('Content-Type','text/html;charset=utf-8');return res.end(fs.readFileSync(root+'Briefing.html','utf8').replace(/<label><input type=checkbox id=waConsent>[^<]+<\/label>/,wa.configured?'$&':'<small>Você receberá a confirmação de acesso por e-mail.</small>'))}
  const landingAssets={'/publico/site.css':['site.css','text/css'],'/publico/inicio.css':['inicio.css','text/css'],'/publico/inicio.js':['inicio.js','text/javascript'],'/publico/Favicon.svg':['Favicon.svg','image/svg+xml'],...Object.fromEntries([180,192,512].map(n=>['/publico/Icone-'+n+'.png',['Icone-'+n+'.png','image/png']])),'/publico/Reuna-branco.svg':['Reuna-branco.svg','image/svg+xml'],...Object.fromEntries(['unhas','Cereja','cabelo2','sobrancelhas1','barbearia1','massagem1','fisio1'].map(n=>['/publico/'+n+'.jpg',[n+'.jpg','image/jpeg']]))}
  if(landingAssets[path]){let [name,mime]=landingAssets[path];res.setHeader('Content-Type',mime);return res.end(fs.readFileSync(root+'publico/'+name))}
  if(path==='/publico/Reuna.svg'){res.setHeader('Content-Type','image/svg+xml');return res.end(fs.readFileSync(root+'Reuna.svg'))}
- let file=({'/privacidade':'privacidade.html','/app.js':'app.js','/app.css':'app.css'})[path]||(path==='/'?'index.html':['/admin','/empresa','/cliente'].includes(path)?'app.html':null)
+ let file=({'/privacidade':'privacidade.html','/app.js':'app.js','/app.css':'app.css'})[path]||(path==='/'?'index.html':app||['/admin','/empresa','/cliente'].includes(path)?'app.html':null)
  check(file,'Página não encontrada',404)
- res.setHeader('Content-Type',({'privacidade.html':'text/html','index.html':'text/html','app.html':'text/html','app.css':'text/css','app.js':'text/javascript'})[file]+';charset=utf-8');return res.end(path==='/cliente'?site.dress(fs.readFileSync(root+file,'utf8'),new URL(req.url,origin).searchParams.get('empresa')):fs.readFileSync(root+file))
+ res.setHeader('Content-Type',({'privacidade.html':'text/html','index.html':'text/html','app.html':'text/html','app.css':'text/css','app.js':'text/javascript'})[file]+';charset=utf-8');return res.end(app||path==='/cliente'?site.dress(fs.readFileSync(root+file,'utf8'),app?app[1]:new URL(req.url,origin).searchParams.get('empresa')):fs.readFileSync(root+file))
  }
  let match=path.match(/^\/api\/(admin|empresa|cliente)\/([a-z]+)$/)
  check(match&&req.method==='POST'&&req.headers.origin===origin&&req.headers['content-type']==='application/json')
  throttle(req,'api',300);let buf=[],len=0
- for await(let chunk of req){len+=chunk.length;check(len<(['create','pedido','brand'].includes(match[2])?12500000:60000),'Arquivo grande.',413);buf.push(chunk)}
+ for await(let chunk of req){len+=chunk.length;check(len<(['create','pedido','brand'].includes(match[2])?12500000:match[2]==='appicon'?2100000:60000),'Arquivo grande.',413);buf.push(chunk)}
  let data=JSON.parse(Buffer.concat(buf).toString());check(data&&typeof data==='object')
  let result=path==='/api/empresa/pedido'?await onboard(data,req):await api(req,res,match[1],match[2],data)
  res.setHeader('Content-Type','application/json');res.end(JSON.stringify(result))
