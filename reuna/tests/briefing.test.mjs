@@ -1,5 +1,6 @@
+import {access} from '../acesso.mjs'
 import {snapshots,restore} from '../backup.mjs'
-import {createHmac,randomUUID} from 'node:crypto'
+import {createHash,createHmac,randomUUID} from 'node:crypto'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
@@ -421,4 +422,34 @@ test('Três planos, envio sem senha e acesso real por sessão após vencimentos,
  writer.exec("UPDATE companies SET active=0 WHERE id=1;INSERT INTO contracts(company,status,reason,fee) VALUES(1,'Pausada','Manual',6990)")
  await bill({...renewal,order_id:randomUUID(),Subscription:{...renewal.Subscription,customer_access:{access_until:new Date(Date.now()+172800000).toISOString()}}})
  assert.equal(count(),2)
+
+ await t.test('Acesso interno gratuito mantém estornos e não volta a bloquear',async()=>{
+  await bill({...renewal,order_id:read.prepare('SELECT oid FROM recurring WHERE sid=?').get(thirdId).oid,updated_at:new Date(Date.now()+15000).toISOString(),webhook_event_type:'order_refunded',order_status:'refunded'})
+  await notify({...approved,order_id:read.prepare("SELECT order_id FROM setup_paid WHERE result='ativada' AND company=1 ORDER BY rowid DESC LIMIT 1").get().order_id,webhook_event_type:'order_refunded',order_status:'refunded'})
+  const token=randomUUID(),admin=read.prepare("SELECT id FROM users WHERE role='admin'").get()
+  writer.prepare('INSERT INTO sessions VALUES(?,?,?)').run(createHash('sha256').update(token).digest('hex'),admin.id,Date.now()+60000)
+  const manage=(op,data={})=>post('admin',op,data,'reuna_admin='+token)
+  const grant={id:1,ref:result.ref,slug:body.cfg.slug,email:body.email}
+  assert.equal((await post('empresa','internal',grant,owner.cookie)).code,403)
+  assert.equal((await manage('internal',{...grant,id:2})).code,409)
+  assert.equal((await manage('internal',grant)).code,200)
+  assert.equal((await manage('internal',grant)).code,200)
+  const one=(q,...args)=>writer.prepare(q).get(...args)
+  const gate=access({db:writer,one,all:(q,...args)=>writer.prepare(q).all(...args),
+   run:(q,...args)=>writer.prepare(q).run(...args),tx:f=>f(),latest:id=>one('SELECT * FROM contracts WHERE company=? ORDER BY id DESC LIMIT 1',id),
+   recurring:{view:()=>({status:'Em dia'})},subscribe:()=>assert.fail('Bloqueio indevido')})
+  gate.sweep(true)
+  assert.equal(gate.reason(1),null)
+  assert.equal(gate.internal(2),false)
+  const me=await state()
+  assert.equal(me.billing.internal,true)
+  assert.equal(me.billing.price,0)
+  assert.equal(me.monthly,undefined)
+  assert.equal((await manage('contract',{id:1,status:'Ativa',fee:6990})).code,409)
+  const current=(await manage('state')).orders.find(x=>x.company===1)
+  assert.equal(current.active,1)
+  assert.equal(current.payment,'Implantação reembolsada')
+  assert.equal(current.billing.status,'Reembolsada')
+  assert.equal(read.prepare('SELECT count(*) n FROM internal_access').get().n,1)
+ })
 })

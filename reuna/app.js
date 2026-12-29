@@ -93,7 +93,7 @@ function report(){
 }
 function contract(x){
  let k=x.contract
- return `<details><summary>${k.status} · ${money(k.fee/100)}/mês</summary><form id="contract-${x.id}"><label>Acesso à agenda<select name=status>${['Ativa','Pausada','Cancelada'].map(v=>'<option '+(k.status===v?'selected':'')+'>'+v+'</option>').join('')}</select></label><label>Mensalidade<input type=number min=0 step=.01 name=fee required value="${k.fee/100}"></label>${opt('Motivo da saída, se conhecido','reason',k.reason)}<small>Pausar ou cancelar encerra as sessões dessa empresa e dos clientes. Sem motivo, a saída fica pendente de contato.</small>${send('Salvar assinatura')}</form></details>`
+ return `<details><summary>${k.status} · ${x.internal?'Acesso interno permanente':money(k.fee/100)+'/mês'}</summary><form id="contract-${x.id}"><label>Acesso à agenda<select name=status>${['Ativa','Pausada','Cancelada'].map(v=>'<option '+(k.status===v?'selected':'')+'>'+v+'</option>').join('')}</select></label><label>Mensalidade<input type=number min=0 step=.01 name=fee required ${x.internal?'readonly':''} value="${k.fee/100}"></label>${opt('Motivo da saída, se conhecido','reason',k.reason)}<small>Pausar ou cancelar encerra as sessões dessa empresa e dos clientes. Sem motivo, a saída fica pendente de contato.</small>${send('Salvar assinatura')}</form></details>`
 }
 function csv(monthly){
  const map=new Map(state.orders.map(p=>[p.company,p.billing]))
@@ -128,6 +128,7 @@ function billInfo(b){
 function monthlyPanel(){
  const b=state.billing
  if(!b)return ''
+ if(b.internal)return '<article><h2>Acesso interno permanente</h2><p>Sem mensalidade e sem data de vencimento.</p></article>'
  return `<article><h2>Mensalidade · ${money(b.price)}</h2>${billInfo(b)}
  ${state.monthly?`<p>Para renovar automaticamente, escolha cartão de crédito e use ${esc(b.contact)}. A primeira mensalidade será cobrada na contratação.</p><a class="btn action" href="${esc(state.monthly)}">Assinar na Kiwify</a><p>Já assinou? Atualize a página após a confirmação. Não repita o pagamento.</p>`:b.status==='Em dia'?'':b.status==='Cancelada'?'<p>A renovação foi encerrada. Sua agenda segue disponível até o fim do período pago.</p>':'<p>Confira a cobrança na Kiwify ou fale com a Reúna antes de pagar novamente.</p>'}</article>`
 }

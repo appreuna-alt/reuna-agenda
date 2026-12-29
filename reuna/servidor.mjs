@@ -415,6 +415,7 @@ async function api(req,res,role,op,b){
  r.billingAlerts=recurring.alerts()
  for(const p of r.orders){
   p.waWelcome=wa.summary(p.company).welcome;p.waBrief=wa.summary(p.company).brief
+  p.internal=gate.internal(p.company)
   p.billing=recurring.view(p.company)
   p.payment=setupStatus(one,p.company)
   for(const kind of ['briefing','welcome']){
@@ -423,16 +424,18 @@ async function api(req,res,role,op,b){
   }
  }
  r.offers=all('SELECT * FROM offers')
- r.events=all("SELECT * FROM contracts ORDER BY id");r.companies=all(`SELECT c.id,c.slug,c.active,c.cfg,u.email,(SELECT COUNT(*) FROM users WHERE company=c.id AND role='cliente') clients,(SELECT COUNT(*) FROM bookings WHERE company=c.id AND status='marcado') bookings FROM companies c JOIN users u ON c.id=u.company AND u.role='empresa' ORDER BY c.id DESC`).map(x=>({...x,contract:latest(x.id),profile:profile(one("SELECT id FROM users WHERE company=? AND role='empresa'",x.id).id),cfg:{...JSON.parse(x.cfg),photos:[],logo:''}}))
+ r.events=all("SELECT * FROM contracts ORDER BY id");r.companies=all(`SELECT c.id,c.slug,c.active,c.cfg,u.email,(SELECT COUNT(*) FROM users WHERE company=c.id AND role='cliente') clients,(SELECT COUNT(*) FROM bookings WHERE company=c.id AND status='marcado') bookings FROM companies c JOIN users u ON c.id=u.company AND u.role='empresa' ORDER BY c.id DESC`).map(x=>({...x,contract:latest(x.id),internal:gate.internal(x.id),profile:profile(one("SELECT id FROM users WHERE company=? AND role='empresa'",x.id).id),cfg:{...JSON.parse(x.cfg),photos:[],logo:''}}))
  }else{
  if(manager){r.appIcon=install.key(cid);r.whatsapp=wa.summary(cid);r.teamLimit=teamLimit(cid,c)}
  if(customer)r.waEnabled=!!wa.summary(cid).phone
  if(manager){const p=one('SELECT plan,ref FROM pedidos WHERE company=?',cid);if(p){
+  if(gate.internal(cid))r.billing={internal:true,status:'Acesso interno',price:0}
+  else{
   r.billing=recurring.view(cid)
   r.billing.price=monthly[p.plan]
   r.billing.contact=one('SELECT contact FROM pedidos WHERE company=?',cid).contact
   if(r.billing.status==='Sem assinatura'&&one("SELECT 1 FROM setup_paid WHERE company=? AND result='ativada'",cid)&&!one('SELECT 1 FROM recurring_events WHERE company=? AND review=1',cid)) r.monthly=checkoutURL(p.plan,'mensalidade',p.ref)
- }}
+ }}}
  r.cfg=customer?{...publicCfg(c),...media(c,c.services.length),...locationFields(c)}:c; if(customer){r.messages=inbox(u,c);r.pushKey=crm.pushKey}
  r.jobs=all(`SELECT b.*,pr.cents,u.name,v.done,v.stamp,v.due,v.notice FROM bookings b LEFT JOIN prices pr ON pr.booking=b.id JOIN users u ON b.client=u.id LEFT JOIN visits v ON v.booking=b.id WHERE b.company=? ${customer?'AND b.client=?':''} ORDER BY day DESC,start DESC`,...(customer?[cid,uid]:[cid]))
  if(manager)Object.assign(r,crm.state(cid),desk.state(cid))
@@ -469,7 +472,22 @@ async function api(req,res,role,op,b){
  run('INSERT OR REPLACE INTO profiles VALUES(?,?)',uid,JSON.stringify(info))
  audit(op,uid);return {ok:true}
  }
+ if(role==='admin'&&op==='internal'){
+  const account=one(`SELECT p.ref,c.slug,u.email FROM pedidos p JOIN companies c ON c.id=p.company
+   JOIN users u ON u.company=c.id AND u.role='empresa' WHERE c.id=?`,id)
+  check(account&&account.slug===b.slug&&account.ref===b.ref&&account.email===b.email,'Confira a empresa e o pedido.',409)
+  if(gate.internal(id))return {ok:true,internal:true}
+  check(setupStatus(one,id)==='Implantação reembolsada'&&recurring.view(id).status==='Reembolsada','Confira o histórico de reembolso.',409)
+  run('INSERT INTO internal_access(company,granted_at,granted_by) VALUES(?,?,?)',id,Date.now(),uid)
+  run('DELETE FROM auto_hold WHERE company=?',id)
+  subscribe(id,'Ativa',0,'Acesso interno permanente')
+  run('UPDATE companies SET active=1 WHERE id=?',id)
+  audit(op,id)
+  setImmediate(()=>site.wake(id))
+  return {ok:true,internal:true}
+ }
  if(role==='admin'&&op==='contract'){
+ if(gate.internal(id))check(b.fee===0,'Acesso interno sem mensalidade.',409)
  if(b.status==='Ativa')check(!gate.reason(id),'Aguardando regularização pela Kiwify.',409)
  run('DELETE FROM auto_hold WHERE company=?',id)
  let old=latest(id);check(old&&['Ativa','Pausada','Cancelada'].includes(b.status)&&Number.isSafeInteger(b.fee)&&b.fee>=0&&b.fee<=100000000,'Confira o valor da assinatura.',400)

@@ -3,10 +3,14 @@ import {effectiveSetup} from './pagamentos.mjs'
 export function access({db,one,all,run,tx,latest,subscribe,recurring}){
  db.exec(`CREATE TABLE IF NOT EXISTS auto_hold(
  company INTEGER PRIMARY KEY REFERENCES pedidos(company),contract INTEGER NOT NULL,reason TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS internal_access(
+ company INTEGER PRIMARY KEY REFERENCES pedidos(company),granted_at INTEGER NOT NULL,granted_by INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS requires_monthly(company INTEGER PRIMARY KEY REFERENCES pedidos(company));
  CREATE INDEX IF NOT EXISTS recurring_expiry ON recurring(until_ms);
  CREATE INDEX IF NOT EXISTS contracts_access ON contracts(company,id);`)
+ const internal=id=>!!one('SELECT 1 FROM internal_access WHERE company=?',id)
  function reason(id){
+  if(internal(id))return null
   const setup=effectiveSetup(one,id)
   if(!setup)return null
   if(setup!=='ativada')return setup
@@ -38,8 +42,8 @@ export function access({db,one,all,run,tx,latest,subscribe,recurring}){
  }
  function sweep(initial=false){
   const ids=initial?all('SELECT company FROM pedidos'):all(`SELECT DISTINCT r.company FROM recurring r JOIN companies c ON c.id=r.company
-   WHERE c.active=1 AND r.until_ms<=? AND r.rowid=(SELECT max(rowid) FROM recurring WHERE company=r.company)`,Date.now())
+   WHERE c.active=1 AND NOT EXISTS(SELECT 1 FROM internal_access i WHERE i.company=c.id) AND r.until_ms<=? AND r.rowid=(SELECT max(rowid) FROM recurring WHERE company=r.company)`,Date.now())
   if(ids.length)tx(()=>{for(const row of ids)sync(row.company)})
  }
- return {sync,reason,sweep}
+ return {sync,reason,sweep,internal}
 }
