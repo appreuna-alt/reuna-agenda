@@ -1,3 +1,4 @@
+import {recoveryMail,resetMinutes} from './email-recuperacao.mjs'
 import {whatsapp} from './whatsapp.mjs'
 import {snapshots} from './backup.mjs'
 import {access} from './acesso.mjs'
@@ -288,13 +289,9 @@ function requestLink(role,b){
  run('DELETE FROM password_links WHERE expires<=?',now)
  if(!u||one('SELECT 1 FROM password_links WHERE uid=? AND created>?',u.id,now-60000))return
  const key=rand(),token=digest(key)
- run('INSERT OR REPLACE INTO password_links VALUES(?,?,?,?,?)',u.id,token,resetStamp(u),now,now+900000)
+ run('INSERT OR REPLACE INTO password_links VALUES(?,?,?,?,?)',u.id,token,resetStamp(u),now,now+resetMinutes*60000)
  const link=origin+'/'+role+(role==='cliente'?'?empresa='+encodeURIComponent(u.slug):'')+'#redefinir='+key
- sendMail({to:email,subject:'Reúna · Redefinição de senha',text:[
-  'Recebemos um pedido para alterar sua senha de acesso à Reúna.',
-  'Abra o link abaixo para criar uma nova senha. Ele vale por 15 minutos e só pode ser usado uma vez.',
-  link,'Se você não pediu essa alteração, ignore este e-mail. Sua senha continua a mesma.'
- ].join('\n\n')}).catch(()=>{
+ sendMail(recoveryMail({email,role,link,now})).catch(()=>{
   run('DELETE FROM password_links WHERE token=?',token)
   console.error('Reúna: falha ao enviar link de recuperação.')
  })

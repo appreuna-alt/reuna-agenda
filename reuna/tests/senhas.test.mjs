@@ -35,6 +35,12 @@ test('Recuperação por e-mail isolada por empresa, com prazo e uso único',asyn
  assert.equal(mail.length,1)
  assert.equal(mail[0].to,data.email)
  assert.match(mail[0].text,/cliente\?empresa=sala#redefinir=/)
+ assert.match(mail[0].html,/Área do cliente/)
+ assert.match(mail[0].html,/15 minutos/)
+ assert.ok(mail[0].html.includes('cid:'+mail[0].attachments[0].cid))
+ assert.ok(mail[0].attachments[0].content.length>100)
+ const link=mail[0].text.split('\n').find(x=>x.startsWith('http'))
+ assert.equal(mail[0].html.split('href="'+link+'"').length,3)
  const key=mail[0].text.match(/redefinir=(\S+)/)[1],change={tenant:'sala',key,pass:'alterada'}
  assert.notEqual(db.prepare('SELECT token FROM password_links').get().token,key)
  assert.equal((await post('reset',change,'empresa')).code,400)
