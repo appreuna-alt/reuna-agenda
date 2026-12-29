@@ -10,7 +10,21 @@
 #examples select{width:auto;max-width:62%;margin:0;padding:6px 8px;font-size:15px}
 .personal #examples{max-width:920px}
 @media(max-width:480px){.switcher a{padding:12px 9px;font-size:14px}}
-.swatches{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}.swatches button{font-size:14px;padding:8px}#identity{width:100%}label:not([hidden]){display:block;margin:14px 0}[hidden]{display:none!important}#fields #email{margin-top:12px}a{color:#3645bd}.go{display:inline-block;padding:14px 18px;border-radius:12px}#fields #aceite{width:18px}#err{font-weight:500}.person{border:1px solid #dfe1e9;border-radius:12px;padding:14px;margin:0 0 12px}.person legend{font-size:14px;color:#4455DE;padding:0 6px}.person .remove{font-size:14px;padding:8px 12px}.tick{display:inline-block!important;background:#f4f5fa;padding:10px 12px;margin:4px 4px 4px 0!important;border-radius:5px;color:inherit;cursor:pointer}.tick:has(:checked){background:#E5EBFF}#err button{display:block;margin-top:10px}</style><main><header><a href="/"><img src="/publico/Reuna.svg" width=104 alt="Reúna"></a><em>Estúdio Amaral • piloto</em></header>
+.swatches{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}.swatches button{font-size:14px;padding:8px}#identity{width:100%}label:not([hidden]){display:block;margin:14px 0}[hidden]{display:none!important}#fields #email{margin-top:12px}a{color:#3645bd}.go{display:inline-block;padding:14px 18px;border-radius:12px}#fields #aceite{width:18px}#err{font-weight:500}.person{border:1px solid #dfe1e9;border-radius:12px;padding:14px;margin:0 0 12px}.person legend{font-size:14px;color:#4455DE;padding:0 6px}.person .remove{font-size:14px;padding:8px 12px}.tick{display:inline-block!important;background:#f4f5fa;padding:10px 12px;margin:4px 4px 4px 0!important;border-radius:5px;color:inherit;cursor:pointer}.tick:has(:checked){background:#E5EBFF}#err button{display:block;margin-top:10px}#services,#address,.pair{display:grid;gap:14px;min-width:0}
+#address,.pair{grid-template-columns:repeat(2,minmax(0,1fr))}
+#address label:first-child,#address label:nth-child(4),#address label:last-child{grid-column:1/-1}
+#fields :is(#services,#address) label{display:block;font-size:14px;color:#333851;font-weight:500;margin:0;min-width:0}
+#fields :is(#services,#address) input{display:block;width:100%;min-width:0;font-size:16px;margin:6px 0 0;padding:12px;border-radius:10px}
+#services section{display:grid;gap:14px;background:white;border:1px solid #dce0ec;border-radius:18px;padding:16px;min-width:0}
+#services header{height:auto;display:flex;justify-content:space-between;align-items:center;padding:0;margin:0;font-size:15px}
+#fields #services button{font-size:13px;color:#913434;padding:6px;border:0;margin:0}
+#services img{width:80px;height:80px;border-radius:10px;object-fit:cover}
+#services summary{font-size:14px;cursor:pointer;color:#454c79}
+#services [hidden],#fields button[hidden]{display:none}
+#fields .modelSwitch{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:8px;margin-bottom:12px}
+#fields .modelSwitch :is(button,select){font-size:16px;margin:0;width:100%;padding:9px;height:46px;text-align:center}
+.picker iframe{display:block;width:100%;height:clamp(360px,57vh,680px);border:1px solid #dddfea;border-radius:16px;background:white}
+</style><main><header><a href="/"><img src="/publico/Reuna.svg" width=104 alt="Reúna"></a><em>Estúdio Amaral • piloto</em></header>
 <h1>Como funciona sua agenda?</h1><p>Prepare sua prévia personalizada. Este arquivo funciona localmente e gera um briefing para você revisar. Nesta demonstração use apenas exemplos fictícios. Não inclua contatos, histórico de clientes, dados de saúde, senhas ou chaves.</p>
 <select id=sample onchange="if(this.value)fill(examples[this.value-1])"><option value="">Preencher com um exemplo</option></select>
 <form id=brief><article><em>01 • Identidade</em><div class=grid>
@@ -21,7 +35,7 @@
 <article><em>04 • Experiência</em><label><input type=checkbox id=club> Quero avaliar um cartão de fidelidade</label>
 <label>Política de cancelamento e remarcação<textarea id=policy required maxlength=500 placeholder="Qual é o prazo?"></textarea></label>
 <label>Identidade visual, diferenciais, público, horários especiais, serviços por profissional, dúvidas frequentes e necessidade de WhatsApp<textarea rows=5 id=notes maxlength=1200></textarea></label><small>Textos e exceções serão revisados antes da ativação. Sem logotipo, usaremos o nome da empresa.</small></article>
-<article><em>05 • Como encontrar a empresa</em><label>Endereço público<input id=address maxlength=300></label><label>Link do Google Maps<input type=url id=maps placeholder="https://maps.app.goo.gl/…"></label><label>WhatsApp comercial<input id=whatsapp type=tel></label><label>Telefone comercial<input id=phone type=tel></label><label>Logotipo<input type=file id=logo accept="image/jpeg,image/png,image/webp"></label><small>Adicione as fotos no serviço correspondente acima. Até oito imagens autorizadas em JPG, PNG ou WebP. A cópia otimizada e o logotipo vão dentro do arquivo JSON. Nenhum arquivo é enviado automaticamente.</small></article><select id=identity required><option value="">Escolha uma opção</option><option>Tenho manual da marca</option><option>Tenho apenas o logotipo</option><option>Tenho algumas referências</option><option>Quero que vocês criem a identidade</option></select><textarea id=references maxlength=700 placeholder="Ex. Tons quentes, visual delicado, estilo minimalista"></textarea><input type=file id=cover accept="image/jpeg,image/png,image/webp"><p id=err role=alert></p><button class=go>Baixar briefing</button><p id=done></p></form></main><script>
+<article><em>05 • Como encontrar a empresa</em><div id=address><label>Nome da rua<input name="street" maxlength="100" placeholder="Rua das Flores"></label><label>Número<input name="number" maxlength="15" placeholder="120 ou s/n"></label><label>Bairro<input name="district" maxlength="50" placeholder="Centro"></label><label>Cidade<input name="city" maxlength="60" placeholder="Vitória"></label><label>Estado<input name="state" maxlength="45" placeholder="ES"></label><label>País<input name="country" maxlength="45" placeholder="Brasil" value="Brasil"></label><label>CEP<input name="zip" maxlength="16" placeholder="29000-000"></label></div><label>WhatsApp comercial<input id=whatsapp type=tel></label><label>Instagram<input id=instagram maxlength=31 pattern="@?[a-zA-Z0-9._]{1,30}" placeholder="@suaempresa"></label><label>Telefone comercial<input id=phone type=tel></label><label>Logotipo<input type=file id=logo accept="image/jpeg,image/png,image/webp"></label><small>Adicione as fotos no serviço correspondente acima. Uma foto autorizada por serviço em JPG, PNG ou WebP. A cópia otimizada e o logotipo vão dentro do arquivo JSON. Nenhum arquivo é enviado automaticamente.</small></article><select id=identity required><option value="">Escolha uma opção</option><option>Tenho manual da marca</option><option>Tenho apenas o logotipo</option><option>Tenho algumas referências</option><option>Quero que vocês criem a identidade</option></select><textarea id=references maxlength=700 placeholder="Ex. Tons quentes, visual delicado, estilo minimalista"></textarea><input type=file id=cover accept="image/jpeg,image/png,image/webp"><p id=err role=alert></p><button class=go>Baixar briefing</button><p id=done></p></form></main><script>
 const $=id=>document.getElementById(id),esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;')
 const examples=[
 ['Lume Atelier','Unhas','#77263c','Nina','Banho de gel',110,90,21],
@@ -65,7 +79,41 @@ function addressError(v){
 }
 const time=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')
 $('week').innerHTML=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'].map((n,i)=>'<label style="display:inline-block;margin-right:12px"><input type=checkbox value="'+i+'" '+(i&&i<6?'checked':'')+'> '+n+'</label>').join('')
-function add(x={title:'',price:'',minutes:60,repeat:0}){let box=document.createElement('div');box.innerHTML='<hr><div class=grid>'+['Serviço','Preço em R$','Duração em minutos','Retorno em dias'].map((n,i)=>'<label>'+n+'<input required '+(i?'type=number min=0 step='+(i==1?'0.01':'1'):'maxlength=70')+' value="'+esc([x.title,x.price,x.minutes,x.repeat][i])+'"></label>').join('')+'</div><label>Fotos deste serviço<input type=file multiple accept="image/jpeg,image/png,image/webp"></label><button type=button onclick="this.parentNode.remove()">Remover</button>';$('services').append(box)}
+function formatAddress(a){
+ if(!a)return ''
+ const {street,number,district,city,state,country,zip}=a
+ if(![street,number,district,city,state,country,zip].every(x=>typeof x==='string'&&x.trim()))throw Error('Complete todos os campos do endereço ou deixe o endereço em branco.')
+ if(!/^\d|^s\/n$/i.test(number))throw Error('Informe o número ou use s/n.')
+ if(/^(brasil|brazil|br)$/i.test(country)&&!/^\d{5}-?\d{3}$/.test(zip))throw Error('Confira os oito dígitos do CEP.')
+ const text=street+', '+number+', '+district+', '+city+' - '+state+', '+country+', '+zip
+ if(text.length>300||addressError(text))throw Error('Confira o endereço informado (até 300 caracteres).')
+ return text
+}
+function addressParts(){
+ const a=Object.fromEntries([...$('address').querySelectorAll('input')].map(x=>[x.name,x.value.trim()]))
+ return Object.entries(a).some(([k,v])=>v&&(k!=='country'||v!=='Brasil'))?a:null
+}
+function numberServices(){
+ const list=[...$('services').children]
+ list.forEach((b,i)=>{b.querySelector('strong').textContent='Serviço '+(i+1);b.querySelector('button').hidden=list.length===1})
+ if($('moreService'))$('moreService').hidden=list.length>=30
+}
+function add(x={title:'',price:'',minutes:60,repeat:0}){
+ const box=document.createElement('section')
+ box.innerHTML='<header><strong></strong><button type=button>Remover</button></header><label>Nome do serviço<input required maxlength=70 placeholder="Ex. Corte masculino"></label><div class=pair><label>Valor (R$)<input required type=number inputmode=decimal min=0 max=99999 step=.01 placeholder="0,00"></label><label>Tempo (min)<input required type=number inputmode=numeric min=15></label></div><details><summary>Intervalo de retorno</summary><label>Dias até a próxima visita (0 para desativar)<input required type=number min=0 max=365></label></details><label>Foto do serviço (opcional)<input type=file accept="image/jpeg,image/png,image/webp"></label><img hidden alt="Prévia do serviço"><button hidden type=button>Excluir foto</button>'
+ const inputs=box.querySelectorAll('input'),file=inputs[4],img=box.querySelector('img'),[remove,clear]=box.querySelectorAll('button')
+ ;[x.title,x.price,x.minutes,x.repeat].forEach((v,i)=>inputs[i].value=v)
+ file.onchange=()=>{
+  if(img.src)URL.revokeObjectURL(img.src)
+  img.hidden=clear.hidden=!file.files.length
+  if(file.files.length)img.src=URL.createObjectURL(file.files[0])
+  else img.removeAttribute('src')
+ }
+ clear.onclick=()=>{file.value='';file.onchange()}
+ remove.onclick=()=>{if(confirm('Remover este serviço?')){clear.click();crewRows().forEach(b=>b.off.delete(box));box.remove();numberServices()}}
+ $('services').append(box);numberServices()
+ return inputs[0]
+}
 function person(name='',role=''){
  const box=document.createElement('fieldset');box.className='person';box.off=new Set()
  box.innerHTML='<legend></legend><label>Nome<input class=who required maxlength=40 placeholder="Ex. Ana" autocomplete=off></label><label>Função<input class=role maxlength=40 placeholder="Ex. Manicure" autocomplete=off></label><button type=button class=remove>Remover pessoa</button>'
@@ -79,22 +127,26 @@ function crewLabels(){const list=crewRows();list.forEach((b,i)=>{b.querySelector
 function fill(c){$('identity').selectedIndex=4;for(let k of ['name','sector','color','slug','notes','policy'])$(k).value=c[k];$('team').replaceChildren();c.team.forEach((n,i)=>person(n,c.people?.[i]?.role));$('club').checked=c.club;for(let k of ['open','end'])$(k).value=time(c[k]);document.querySelectorAll('#week input').forEach(x=>x.checked=c.week.includes(+x.value));$('services').innerHTML='';c.services.forEach(add)}
 examples.forEach((c,i)=>$('sample').add(new Option(c.sector,i+1)));add();person()
 function read(){let c={};for(let k of ['name','sector','color','slug','notes','policy'])c[k]=$(k).value.trim();c.team=crewRows().map(who);c.club=$('club').checked;for(let k of ['open','end']){let [h,m]=$(k).value.split(':');c[k]=60*h+Number(m)}c.week=Array.from(document.querySelectorAll('#week input:checked'),x=>+x.value);c.services=Array.from($('services').children,row=>{let [title,p,m,r]=Array.from(row.querySelectorAll('input'),x=>x.value);return {title,price:+p,minutes:+m,repeat:+r}});c.people=crewRows().map(b=>({role:b.querySelector('.role').value.trim(),svcs:[...$('services').children].flatMap((row,i)=>crewRows().length>1&&b.off.has(row)?[]:[i])}));return validate(c)}
-async function picture(file,logo=false){
+async function picture(file,logo=false,service=false){
  if(!file?.size)return ''
  if(!['image/jpeg','image/webp','image/png'].includes(file.type)||file.size>16000000)throw Error('Use JPG, PNG ou WebP de até 16 MB.')
  let im=await createImageBitmap(file),canvas=document.createElement('canvas')
- let ratio=Math.min(1,(logo?480:1440)/Math.max(im.width,im.height))
+ let ratio=Math.min(1,(logo?480:service?840:1440)/Math.max(im.width,im.height))
  canvas.width=Math.max(1,Math.round(im.width*ratio));canvas.height=Math.max(1,Math.round(im.height*ratio))
  canvas.getContext('2d').drawImage(im,0,0,canvas.width,canvas.height);im.close()
  let src=canvas.toDataURL(logo?'image/png':'image/jpeg',.87)
+ if(service)for(let q=.8;src.length>240000;q-=.1){
+  if(q<.2)throw Error('Reduza a foto do serviço e tente novamente.')
+  src=canvas.toDataURL('image/jpeg',q)
+ }
  if(src.length>=1350000)throw Error('Reduza o tamanho da imagem e tente novamente.')
  return src
 }
 
-$('brief').onsubmit=async e=>{e.preventDefault();$('done').textContent=$('err').textContent='';try{let c=read();for(let k of ['maps','address','whatsapp','phone'])c[k]=$(k).value.trim()
+$('brief').onsubmit=async e=>{e.preventDefault();$('done').textContent=$('err').textContent='';try{let c=read();c.model=chosenModel;c.addressParts=addressParts();c.address=formatAddress(c.addressParts);for(let k of ['whatsapp','instagram','phone'])c[k]=$(k).value.trim()
  c.logo=await picture($('logo').files[0],true);c.identity=$('identity').value;c.references=$('references').value;c.palette=[...new Set([c.color,...suggested])];
  c.photos=[];let cover=await picture($('cover').files[0]);if(cover)c.photos.push({svc:0,src:cover,caption:'@capa'})
- for(let [i,input] of [...document.querySelectorAll('#services input[type=file]')].entries())for(let file of input.files){if(c.photos.length>=8)throw Error('Máximo de oito imagens.');c.photos.push({svc:i,caption:c.services[i].title,src:await picture(file)})}
+ for(let [i,input] of [...document.querySelectorAll('#services input[type=file]')].entries())for(let file of input.files){c.photos.push({svc:i,caption:c.services[i].title,src:await picture(file,false,true)})}
  const pass=$('senha').value
  if(pass.length<12||pass.length>128)throw Error('Crie uma senha de 12 a 128 caracteres.')
  if(pass!==$('repetir').value)throw Error('As senhas precisam ser iguais.')
@@ -118,7 +170,7 @@ let chosenPlan=planAsked?Number(query.get('plano')):0,aloneOk=false
 const planNames=['Solo','Equipe','Negócio'],planSize=[1,4,10],setupPrice=[149,299,499],monthPrice=['69,90','129,90','249,90']
 let reg=false,starting=true
 const form=$('brief'),sample=$('sample'),controls={}
-for(let k of ['name','sector','slug','color','logo','team','skills','week','open','end','services','club','policy','address','maps','whatsapp','phone','notes','identity','references','cover','err','done'])controls[k]=$(k)
+for(let k of ['name','sector','slug','color','logo','team','skills','week','open','end','services','club','policy','address','whatsapp','instagram','phone','notes','identity','references','cover','err','done'])controls[k]=$(k)
 if(starting){
  for(const [id,type,len,placeholder] of [['owner','text',40,'Ex. Ana Lima'],['email','email',140,'Ex. ana@example.invalid']]){
  const input=document.createElement('input')
@@ -175,18 +227,20 @@ const steps=[
 ['week','Em quais dias vocês atendem?','Toque nos dias que deseja incluir ou retirar.'],
 ['open','A que horas começa o atendimento?','O horário será aplicado a todos os dias selecionados.'],
 ['end','E a que horas termina?','O último serviço deve terminar até esse horário.'],
-['services','Quais serviços você oferece?','Vamos cadastrar um serviço de cada vez.'],
+['services','Quais serviços você oferece?','Inclua um item por serviço. A foto aparece ao lado do nome, valor e duração.'],
 ['skills','Quem faz cada serviço?','Desmarque o que a pessoa não faz. Na hora de marcar, a cliente só verá quem atende o serviço escolhido.'],
 ['club','Quer oferecer um cartão fidelidade?','A cada atendimento concluído, a pessoa recebe um selo.'],
 ['policy','Como funcionam as remarcações?','Escreva a regra de cancelamento e remarcação que seus clientes vão ler.'],
-['address','Onde você atende?','Opcional. Informe rua, número e bairro que podem aparecer na agenda. Se atende em domicílio, deixe em branco.'],
-['maps','Qual é o link do Google Maps?','Opcional. No Maps, escolha Compartilhar e copie o link do local.'],
+['address','Onde você atende?','O endereço vai aparecer no site com a opção Como chegar. Se não tiver um local público, deixe os campos em branco.'],
+
 ['whatsapp','Qual é o WhatsApp comercial?','Opcional. Use o número da empresa com DDD.'],
+['instagram','Qual é o Instagram da empresa?','Opcional. Informe apenas o @ do perfil.'],
 ['phone','Há outro telefone de contato?','Opcional. Deixe em branco se usa só WhatsApp.'],
 ['notes','Mais algum detalhe importante?','Opcional. Conte sobre pausas, horários especiais, serviços por profissional ou referências visuais.'],
+['model','Qual modelo combina com a sua empresa?','Use as setas para comparar as 10 opções com os seus dados. Continue com a sua favorita. Você pode mudar depois no painel.'],
 ['review','Tudo certo por aqui?','Confira os dados da sua agenda. Toque em uma resposta para editar. O plano mínimo depende do tamanho da equipe e do catálogo.']
 ]
-const labels=['Nome','Segmento','Link','Identidade','Logotipo','Cor','Referências','Capa','Equipe','Dias','Abertura','Fechamento','Serviços','Quem faz o quê','Fidelidade','Política','Endereço','Maps','WhatsApp','Telefone','Observações']
+const labels=['Nome','Segmento','Link','Identidade','Logotipo','Cor','Referências','Capa','Equipe','Dias','Abertura','Fechamento','Serviços','Quem faz o quê','Fidelidade','Política','Endereço','WhatsApp','Instagram','Telefone','Observações','Modelo do site']
 if(starting){
  steps.splice(1,0,['owner','Quem é responsável pelo negócio?','Informe o nome da pessoa que vai acompanhar a criação da agenda.'],['email','Qual é o e-mail de contato?','Este será seu login na Reúna. Use um e-mail que você acompanha.'])
 }
@@ -199,7 +253,8 @@ async function begin(){
  pos=1
 }
 const saveFile=form.onsubmit
-let pos=0,part=0,idx=0,editingReview=false,urls=[]
+let chosenModel='panorama',modelName='Panorama'
+let pos=0,editingReview=false,urls=[]
 const at=k=>steps.findIndex(s=>s[0]===k)
 // Solo não pergunta a equipe: usa a responsável, que pode ser trocada na revisão.
 const skip=k=>k==='skills'?crewRows().length<2:k==='team'&&planAsked&&chosenPlan===0&&crewRows().length<2
@@ -215,9 +270,7 @@ function morePeople(){
  if(planAsked&&n>=planSize[chosenPlan])return planSwitch('O plano '+planNames[chosenPlan]+' é para '+(chosenPlan?'até '+planSize[chosenPlan]+' pessoas':'uma pessoa')+'.',chosenPlan+1)
  $('err').textContent='';person().querySelector('.who').focus()
 }
-// Dentro de onclick no HTML, "part" é uma propriedade do próprio botão. Por isso estas ações ficam em funções.
-function moreService(){if(valid()){add();idx=rows().length-1;part=0;show()}}
-function dropService(){if(confirm('Remover este serviço?')){rows()[idx].remove();part=0;show()}}
+
 function paintSkills(){
  $('skills').replaceChildren(...crewRows().map(b=>{
   const box=document.createElement('fieldset');box.className='person'
@@ -238,6 +291,44 @@ function preview(input){
  box.replaceChildren()
  for(let f of input.files){let img=new Image();img.src=URL.createObjectURL(f);urls.push(img.src);box.append(img)}
 }
+async function modelPicker(fields){
+ const wrap=document.createElement('div')
+ wrap.className='picker';fields.append(wrap)
+ wrap.textContent='Montando a prévia…'
+ try{
+  const {models,design,render}=await import('/publico/modelos.mjs')
+  if(!wrap.isConnected)return
+  const c=read(),photos=[]
+  const url=file=>picture(file,false,true)
+  const cover=$('cover').files[0],logo=$('logo').files[0]
+  if(cover)photos.push({caption:'@capa',svc:0,src:await url(cover)})
+  for(const [i,row] of rows().entries()){
+   const file=row.querySelector('[type=file]').files[0]
+   if(file)photos.push({caption:c.services[i].title,svc:i,src:await url(file)})
+  }
+  Object.assign(c,{photos,logo:!!logo,addressParts:addressParts(),address:formatAddress(addressParts()),instagram:$('instagram').value.replace(/^@/,''),phone:$('phone').value,whatsapp:$('whatsapp').value,references:$('references').value,palette:[...new Set([c.color,...suggested])]})
+  const seed=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(c.slug)))
+  if(!wrap.isConnected)return
+  const d=design(c,seed),keys=Object.keys(models)
+  const html=render(c,d,(_,i)=>photos[i].src,time).replace('src="/e/'+c.slug+'/logo"','src="'+(logo?await picture(logo,true):'')+'"').replace(/href="(?!#)[^"]+"/g,'aria-disabled=true')
+  wrap.innerHTML='<div class=modelSwitch><button type=button aria-label="Modelo anterior">←</button><select aria-label="Modelo do site"></select><button type=button aria-label="Próximo modelo">→</button></div><iframe sandbox title="Prévia do modelo"></iframe>'
+  const select=wrap.querySelector('select'),frame=wrap.querySelector('iframe'),[prev,next]=wrap.querySelectorAll('button')
+  keys.forEach((key,i)=>select.add(new Option((i+1)+' / '+keys.length+' · '+models[key],key)))
+  function choose(index){
+   const key=keys[(index+keys.length)%keys.length]
+   select.value=chosenModel=key;modelName=models[key]
+   frame.srcdoc=html.replace('<body data-model=panorama','<body data-model='+key)
+  }
+  select.onchange=()=>choose(select.selectedIndex)
+  prev.onclick=()=>choose(select.selectedIndex-1)
+  next.onclick=()=>choose(select.selectedIndex+1)
+  choose(keys.indexOf(chosenModel))
+ }catch(e){
+  wrap.textContent='Não foi possível abrir a prévia. Você pode tentar novamente ou escolher o modelo no painel.'
+  const retry=document.createElement('button');retry.type='button';retry.textContent='Tentar novamente'
+  retry.onclick=()=>{wrap.remove();modelPicker(fields)};wrap.append(retry)
+ }
+}
 function show(focus=true){
  urls.forEach(u=>URL.revokeObjectURL(u));urls=[]
  const park=$('park'),fields=$('fields')
@@ -250,32 +341,28 @@ function show(focus=true){
  $('count').textContent=number+' de '+total
  $('progress').style.width=number/total*100+'%'
  $('prev').disabled=pos===0&&!editingReview
- $('next').textContent=k==='review'?(reg?'Enviar briefing e ver meu site':'Baixar briefing'):editingReview&&k!=='services'?'Voltar à revisão':'Continuar'
+ $('next').textContent=k==='review'?(reg?'Enviar briefing e ver meu site':'Baixar briefing'):editingReview?'Voltar à revisão':'Continuar'
  if(k==='review'){
  if(reg){const size=crewRows().length,n=rows().length;let plan=Math.max(chosenPlan,size>4||n>20?2:size>1||n>10?1:0);hint+=' Plano '+planNames[plan]+' · R$ '+setupPrice[plan]+' de implantação e R$ '+monthPrice[plan]+'/mês para ativar a agenda. Sem frete. Ao enviar, sua conta será criada, você verá a prévia do seu site e poderá seguir para o pagamento na Kiwify. Use o mesmo e-mail no pagamento para identificar seu pedido. Depois de pagar a implantação, assine o plano no painel da empresa. A primeira mensalidade libera a agenda. A cobrança se renova todo mês.'}
 
  steps.slice(0,-1).forEach(([key],i)=>{
  if(key==='skills'&&skip(key))return
- let t=controls[key],value=key==='team'?crewText():key==='skills'?skillText():key==='services'?rows().map(r=>{let [a,b,m,d,p]=r.querySelectorAll('input');return a.value+' · R$ '+b.value+' · '+m.value+' min · '+d.value+' dias · '+p.files.length+' fotos'}).join(' / '):key==='week'?[...t.querySelectorAll(':checked')].map(v=>v.parentNode.innerText.trim()).join(', '):key==='club'?t.checked?'Sim':'Não':['logo','cover'].includes(key)?t.files[0]?.name:t.value
- let b=document.createElement('button');b.type='button';b.className='answer';b.innerHTML='<small>'+labels[i]+'</small>'+esc(value||'Não informado');b.onclick=()=>{editingReview=true;pos=i;part=idx=0;show()};fields.append(b)
+ let t=controls[key],value=key==='model'?modelName:key==='address'?formatAddress(addressParts()):key==='team'?crewText():key==='skills'?skillText():key==='services'?rows().map(r=>{let [a,b,m,d,p]=r.querySelectorAll('input');return a.value+' · R$ '+b.value+' · '+m.value+' min · '+d.value+' dias · '+(p.files.length?'com foto':'sem foto')}).join(' / '):key==='week'?[...t.querySelectorAll(':checked')].map(v=>v.parentNode.innerText.trim()).join(', '):key==='club'?t.checked?'Sim':'Não':['logo','cover'].includes(key)?t.files[0]?.name:t.value
+ let b=document.createElement('button');b.type='button';b.className='answer';b.innerHTML='<small>'+labels[i]+'</small>'+esc(value||'Não informado');b.onclick=()=>{editingReview=true;pos=i;show()};fields.append(b)
  })
  fields.insertAdjacentHTML('beforeend','<h2>Acesso da empresa</h2><p>Responsável e e-mail de acesso</p>')
  fields.append($('owner'),$('email'))
  fields.insertAdjacentHTML('beforeend','<label>Senha (mínimo de 12 caracteres)<input autocomplete=new-password type=password id=senha minlength=12 maxlength=128 required></label><label>Repita a senha<input autocomplete=new-password type=password id=repetir required></label><p><label><input type=checkbox id=waConsent> Quero que a assistente virtual da Reúna me chame no WhatsApp comercial informado, agora com a prévia do site e depois quando a assinatura for ativada, com o nome e a logo da empresa, se disponível. Sou responsável por esse número. Opcional. Para parar, responda SAIR.</label></p><p><label><input type=checkbox id=aceite> Autorizo a Reúna a receber este briefing por e-mail e armazená-lo para avaliar o pedido, personalizar a agenda e o site, inclusive com inteligência artificial, e entrar em contato. Tenho permissão para usar as imagens e li o <a target=_blank href="/privacidade">aviso de privacidade</a>.</label></p>')
+ }else if(k==='model'){
+ modelPicker(fields)
  }else if(k==='services'){
  if(!rows().length)add()
- idx=Math.min(rows().length-1,idx)
- let block=rows()[idx],inputs=block.querySelectorAll('input')
  fields.append(x)
- rows().forEach(r=>r.hidden=r!==block)
- block.querySelectorAll('label').forEach((l,j)=>l.hidden=j!==part)
- block.querySelector('button').hidden=true
- title=['Qual é o nome do serviço?','Quanto custa esse serviço?','Quanto tempo dura?','Quando sugerir a volta?','Quais fotos mostram esse trabalho?'][part]
- hint=['Ex. Banho de gel, design de sobrancelhas ou corte.','Informe o preço em reais.','Em minutos, incluindo o tempo de preparação.','Em dias. Use zero para serviços sem retorno previsto.','Opcional. Até oito fotos ao todo, incluindo a capa.'][part]
- $('group').textContent='Serviço '+(idx+1)+' de '+rows().length+' · '+(part+1)+'/5'
- x=inputs[part]
- if(part===4&&idx===rows().length-1&&rows().length<30)fields.insertAdjacentHTML('beforeend','<button type=button onclick="moreService()">+ Outro serviço</button>')
- if(rows().length>1)fields.insertAdjacentHTML('beforeend','<button type=button onclick="dropService()">Remover este serviço</button>')
+ const more=document.createElement('button')
+ more.type='button';more.id='moreService';more.textContent='+ Adicionar serviço'
+ more.onclick=()=>{if(rows().length<30&&valid())add().focus()}
+ fields.append(more);numberServices()
+
  }else{
  if(k==='club'){let label=document.createElement('label');label.className='club';label.append(x,' Ativar fidelidade');fields.append(label)}
  else fields.append(x)
@@ -297,7 +384,7 @@ function show(focus=true){
  if(focus){$('q').focus({preventScroll:true});scrollTo(0,0)}
 }
 function valid(){
- let k=steps[pos][0],x=k==='services'?rows()[idx].querySelectorAll('input')[part]:controls[k]
+ let k=steps[pos][0],x=controls[k]
  let fail=t=>{$('err').textContent=t;return false}
  if(x?.reportValidity&&!x.reportValidity())return false
  if(x?.required&&!x.value.trim())return fail('Preencha esta resposta para continuar.')
@@ -317,16 +404,26 @@ function valid(){
   if(orphan)return fail('Ninguém está marcado para '+svcName(orphan)+'.')
  }
  if(k==='email'&&emailError(x.value))return fail(emailError(x.value))
- if(k==='address'&&addressError(x.value))return fail(addressError(x.value))
+ if(k==='address')try{formatAddress(addressParts())}catch(e){return fail(e.message)}
  if(k==='week'&&!x.querySelector(':checked'))return fail('Escolha ao menos um dia.')
  if(k==='end'&&minutes('end')-minutes('open')<15)return fail('O expediente precisa ter pelo menos 15 minutos.')
- if(k==='services'&&(part===1&&+x.value>99999||part===2&&(+x.value<15||+x.value>minutes('end')-minutes('open'))||part===3&&+x.value>365))return fail('Confira o valor. Use até R$ 99.999, duração de 15 minutos até o expediente completo e retorno de até 365 dias.')
- if(k==='maps'&&x.value){let u=new URL(x.value);if(u.protocol!=='https:'||! /^(maps\.app\.goo\.gl|goo\.gl|(?:www\.|maps\.)?google\.com(?:\.br)?)$/.test(u.hostname))return fail('Cole um link HTTPS do Google Maps.')}
+ if(k==='services')for(const row of rows()){
+  const inputs=row.querySelectorAll('input')
+  inputs[2].max=minutes('end')-minutes('open')
+  if(!inputs[0].value.trim()){inputs[0].focus();return fail('Informe o nome do serviço.')}
+  for(const field of inputs)if(!field.checkValidity()){
+   if(field.closest('details'))field.closest('details').open=true
+   field.reportValidity();return false
+  }
+  const file=inputs[4].files[0]
+  if(file&&(file.size>16000000||!['image/jpeg','image/png','image/webp'].includes(file.type)))return fail('Use JPG, PNG ou WebP de até 16 MB.')
+ }
+
  if(x?.type==='file'&&[...x.files].some(f=>f.size>16000000||!['image/jpeg','image/png','image/webp'].includes(f.type)))return fail('Use JPG, PNG ou WebP de até 16 MB.')
- if(k==='services'&&part===4&&rows().reduce((n,r)=>n+r.querySelector('[type=file]').files.length,0)+$('cover').files.length>8)return fail('Escolha no máximo oito imagens contando a capa.')
+
  return true
 }
-$('prev').onclick=()=>{const cat=at('services');if(pos===cat&&(part||idx)){if(part)part--;else{idx--;part=4}}else if(editingReview){pos=at('review');editingReview=false}else{do pos--;while(skip(steps[pos][0]));if(pos===cat){part=4;idx=rows().length-1}}show()}
+$('prev').onclick=()=>{if(editingReview){if(['address','services'].includes(steps[pos][0])&&!valid())return;pos=at('review');editingReview=false}else do pos--;while(skip(steps[pos][0]));show()}
 form.onsubmit=async e=>{
  e.preventDefault()
  if($('next').disabled||!valid())return
@@ -342,10 +439,8 @@ form.onsubmit=async e=>{
  }
  if(steps[pos][0]==='review'){if(!$('owner').reportValidity()||!$('email').reportValidity())return;if(emailError($('email').value)){$('err').textContent=emailError($('email').value);return}const next=$('next');next.disabled=true;try{await saveFile(e)}finally{next.disabled=false}return}
  if(pos===0&&!$('slug').value)$('slug').value=$('name').value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').slice(0,40).replace(/^-|-$/g,'')
- const cat=at('services')
- if(pos===cat&&part<4)part++
- else if(pos===cat&&idx<rows().length-1){idx++;part=0}
- else{if(editingReview)pos=at('review');else do pos++;while(skip(steps[pos][0]));part=idx=0;editingReview=false}
+ if(editingReview)pos=at('review');else do pos++;while(skip(steps[pos][0]));editingReview=false
+
  show()
 }
 show(false)

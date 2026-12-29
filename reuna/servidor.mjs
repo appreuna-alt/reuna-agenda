@@ -11,10 +11,10 @@ import fs from 'node:fs'
 import {DatabaseSync} from 'node:sqlite'
 import {randomBytes,createHash,timingSafeEqual,scrypt} from 'node:crypto'
 import {promisify} from 'node:util'
-import {editTeam,staffFor,examples,validate,time,emailError,addressError} from './config.mjs'
+import {formatAddress,editTeam,staffFor,examples,validate,time,emailError,addressError} from './config.mjs'
 import {fileURLToPath} from 'node:url'
 import {agenda} from './agenda.mjs'
-import {sites,page} from './site.mjs'
+import {sites,page,modelOf} from './site.mjs'
 import {installer} from './instalar.mjs'
 process.umask(0o077)
 process.env.TZ='America/Sao_Paulo'
@@ -73,14 +73,20 @@ CREATE TABLE IF NOT EXISTS messages(uid INTEGER REFERENCES users,tag TEXT,day TE
 const textValue=(s,n=180)=>typeof s==='string'?s.trim().slice(0,n):''
 function media(b,n){
  const logo=b.logo||'',photos=b.photos||[]
- check(Array.isArray(photos)&&photos.length<=8,'Máximo de oito imagens.',400)
+ check(Array.isArray(photos)&&photos.length<=31,'Máximo de 31 imagens.',400)
  for(let img of [logo,...photos.map(p=>p.src)])check(typeof img==='string'&&(!img||(/^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/=]+$/.test(img)||/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/=]+$/.test(img))&&img.length<1350000),'Use imagens JPEG, PNG ou WebP pelo formulário.',400)
  return {logo,photos:photos.map(p=>{check(p.src&&Number.isInteger(p.svc)&&p.svc>=0&&p.svc<n,'Vincule cada foto a um serviço.',400);return {src:p.src,svc:p.svc,caption:textValue(p.caption,90)}})}
 }
 function locationFields(b){
- let maps=textValue(b.maps,650)
+ const addressParts=b.addressParts?Object.fromEntries(['street','number','district','city','state','country','zip'].map(k=>[k,textValue(b.addressParts[k],100)])):null
+ let address=textValue(b.address,300)
+ if(addressParts)try{address=formatAddress(addressParts)}catch(e){check(false,e.message,400)}
+ let maps=addressParts?'':textValue(b.maps,2000)
  if(maps){let url=new URL(maps);check(url.protocol==='https:'&&/^(maps\.app\.goo\.gl|goo\.gl|(?:www\.|maps\.)?google\.com(?:\.br)?)$/.test(url.hostname)&&!url.username&&!url.password,'Cole um link HTTPS do Google Maps.',400)}
- return {maps,address:textValue(b.address,300),whatsapp:textValue(b.whatsapp,25),phone:textValue(b.phone,25)}
+ if(!maps&&address)maps='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(address)
+ const instagram=textValue(b.instagram,32).replace(/^@/,'')
+ check(!instagram||/^[a-zA-Z0-9._]{1,30}$/.test(instagram),'Confira o @ do Instagram.',400)
+ return {maps,address,addressParts,instagram,whatsapp:textValue(b.whatsapp,25),phone:textValue(b.phone,25)}
 }
 const profile=uid=>JSON.parse(one('SELECT info FROM profiles WHERE uid=?',uid)?.info||'{}')
 const latest=id=>one('SELECT * FROM contracts WHERE company=? ORDER BY id DESC LIMIT 1',id)
@@ -142,7 +148,7 @@ function limit(ip){
  check(recent.length<30,'Muitas tentativas. Aguarde um minuto.',429)
  attempts.set(ip,[...recent,now])
 }
-const publicCfg=c=>({name:c.name,color:c.color,slug:c.slug,team:c.team,...(c.people?{people:c.people.map(({role,svcs,off})=>({role,svcs,...(off?{off}:{})}))}:{}),sector:c.sector,services:c.services.map(({title,price,minutes,repeat})=>({title,price,minutes,repeat})),week:c.week,end:c.end,open:c.open,club:c.club,policy:c.policy})
+const publicCfg=c=>({model:modelOf(c.model),name:c.name,color:c.color,slug:c.slug,team:c.team,...(c.people?{people:c.people.map(({role,svcs,off})=>({role,svcs,...(off?{off}:{})}))}:{}),sector:c.sector,services:c.services.map(({title,price,minutes,repeat})=>({title,price,minutes,repeat})),week:c.week,end:c.end,open:c.open,club:c.club,policy:c.policy})
 function slots(cid,uid,c,svc,staff,day,except=0){
  check(Number.isInteger(svc)&&c.services[svc]&&Number.isInteger(staff)&&c.team[staff]&&typeof day==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(day)&&day>=today()&&day<=plus(today(),366)&&day===plus(day,0),'Data ou serviço inválido.',400)
  check(staffFor(c,svc).includes(staff),'Essa pessoa não faz esse serviço. Escolha outra.',400)
@@ -513,7 +519,7 @@ const server=http.createServer(async(req,res)=>{
  if(['/avisos.js','/gestao.js','/agenda.js','/vitrine.js','/conectar.js','/instalar.js','/aplicativo.js'].includes(path)){res.setHeader('Content-Type','text/javascript');return res.end(fs.readFileSync(root+path.slice(1)))}
  const app=path.match(/^\/app\/([a-z0-9-]{1,40})(?:\/(instalar|icone\.png|qr\.svg|))?$/)
  if(app&&install.serve(res,app[1],app[2],origin))return
- const own=path.match(/^\/e\/([a-z0-9-]{1,40})(?:\/(logo|foto\/([0-7])))?$/)
+ const own=path.match(/^\/e\/([a-z0-9-]{1,40})(?:\/(logo|foto\/([0-9]|[12][0-9]|30)))?$/)
  if(own){
   if(own[2]){
    const [,type,data]=/^data:(image\/(?:png|jpeg));base64,(.+)$/.exec(site.image(own[1],own[3]===undefined?-1:Number(own[3]))||'')||[]
@@ -525,7 +531,7 @@ const server=http.createServer(async(req,res)=>{
   if(!x.d){res.writeHead(302,{Location:'/cliente?empresa='+own[1]});return res.end()}
   res.setHeader('Content-Type','text/html;charset=utf-8');return res.end(page(x.c,x.d,origin))
  }
- const draft=path.match(/^\/previa\/([a-f0-9]{36})(?:\/(logo|foto\/([0-7])))?$/)
+ const draft=path.match(/^\/previa\/([a-f0-9]{36})(?:\/(logo|foto\/([0-9]|[12][0-9]|30)))?$/)
  if(draft){
   res.setHeader('X-Robots-Tag','noindex, nofollow')
   if(draft[2]){
@@ -551,7 +557,7 @@ const server=http.createServer(async(req,res)=>{
  }
  if(path==='/empresa.webmanifest'){res.setHeader('Content-Type','application/manifest+json');return res.end(JSON.stringify({name:'Reúna Empresa',short_name:'Reúna',start_url:'/empresa',scope:'/',display:'standalone',theme_color:'#4455de',icons}))}
  if(path==='/briefing'){res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");res.setHeader('Content-Type','text/html;charset=utf-8');return res.end(fs.readFileSync(root+'Briefing.html','utf8').replace(/<label><input type=checkbox id=waConsent>[^<]+<\/label>/,wa.configured?'$&':'<small>Você receberá a confirmação de acesso por e-mail.</small>'))}
- const landingAssets={'/publico/site.css':['site.css','text/css'],'/publico/inicio.css':['inicio.css','text/css'],'/publico/inicio.js':['inicio.js','text/javascript'],'/publico/Favicon.svg':['Favicon.svg','image/svg+xml'],...Object.fromEntries([180,192,512].map(n=>['/publico/Icone-'+n+'.png',['Icone-'+n+'.png','image/png']])),'/publico/Reuna-branco.svg':['Reuna-branco.svg','image/svg+xml'],...Object.fromEntries(['unhas','Cereja','cabelo2','sobrancelhas1','barbearia1','massagem1','fisio1'].map(n=>['/publico/'+n+'.jpg',[n+'.jpg','image/jpeg']]))}
+ const landingAssets={'/publico/modelos.mjs':['modelos.mjs','text/javascript'],'/publico/site.css':['site.css','text/css'],'/publico/inicio.css':['inicio.css','text/css'],'/publico/inicio.js':['inicio.js','text/javascript'],'/publico/Favicon.svg':['Favicon.svg','image/svg+xml'],...Object.fromEntries([180,192,512].map(n=>['/publico/Icone-'+n+'.png',['Icone-'+n+'.png','image/png']])),'/publico/Reuna-branco.svg':['Reuna-branco.svg','image/svg+xml'],...Object.fromEntries(['unhas','Cereja','cabelo2','sobrancelhas1','barbearia1','massagem1','fisio1'].map(n=>['/publico/'+n+'.jpg',[n+'.jpg','image/jpeg']]))}
  if(landingAssets[path]){let [name,mime]=landingAssets[path];res.setHeader('Content-Type',mime);return res.end(fs.readFileSync(root+'publico/'+name))}
  if(path==='/publico/Reuna.svg'){res.setHeader('Content-Type','image/svg+xml');return res.end(fs.readFileSync(root+'Reuna.svg'))}
  let file=({'/privacidade':'privacidade.html','/app.js':'app.js','/app.css':'app.css'})[path]||(path==='/'?'index.html':app||['/admin','/empresa','/cliente'].includes(path)?'app.html':null)

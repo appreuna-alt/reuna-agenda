@@ -44,4 +44,14 @@ function editTeam(c,rows){
  }
  return validate({...c,team,people})
 }
-export {editTeam,staffFor,crew,examples,validate,time,emailError,addressError}
+function formatAddress(a){
+ if(!a)return ''
+ const {street,number,district,city,state,country,zip}=a
+ if(![street,number,district,city,state,country,zip].every(x=>typeof x==='string'&&x.trim()))throw Error('Complete todos os campos do endereço ou deixe o endereço em branco.')
+ if(!/^\d|^s\/n$/i.test(number))throw Error('Informe o número ou use s/n.')
+ if(/^(brasil|brazil|br)$/i.test(country)&&!/^\d{5}-?\d{3}$/.test(zip))throw Error('Confira os oito dígitos do CEP.')
+ const text=street+', '+number+', '+district+', '+city+' - '+state+', '+country+', '+zip
+ if(text.length>300||addressError(text))throw Error('Confira o endereço informado (até 300 caracteres).')
+ return text
+}
+export {formatAddress,editTeam,staffFor,crew,examples,validate,time,emailError,addressError}

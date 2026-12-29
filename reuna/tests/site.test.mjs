@@ -7,12 +7,35 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import http from 'node:http'
-import {examples} from '../config.mjs'
-import {rules,clean,palette,contrast,page,think,options} from '../site.mjs'
+import {examples,formatAddress} from '../config.mjs'
+import {models,rules,clean,palette,contrast,page,think,options} from '../site.mjs'
 
 const pixel='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
 const base={...examples[0],notes:'',references:'',photos:[]}
 
+test('Dez modelos mantêm dados, marca e serviço, com Panorama para cadastros antigos',()=>{
+ assert.equal(Object.keys(models).length,10)
+ assert.equal(rules(base).model,'panorama')
+ for(const model of Object.keys(models)){
+  const d=rules({...base,model})
+  assert.equal(d.model,model)
+  const html=page(base,d)
+  for(const part of ['data-model='+model,base.name,base.color,base.services[0].title,'&servico=0'])assert.ok(html.includes(part),part)
+  assert.equal(clean({model:'invalido'},base,d).model,model)
+  assert.equal(clean({model:'panorama'},base,d,true).model,model)
+ }
+})
+test('Vitrine liga cada serviço à sua foto e ao horário correspondente',()=>{
+ const c={...base,services:[...base.services,{...base.services[0],title:'Esmaltação'}],photos:[{svc:0,caption:'@capa',src:pixel},{svc:1,src:pixel},{svc:0,src:pixel}]}
+ const html=page(c,rules(c))
+ const cards=html.match(/<article>.*?<\/article>/g)
+ assert.match(cards[0],/foto\/2\?.*servico=0/)
+ assert.match(cards[1],/foto\/1\?.*Esmaltação.*servico=1/)
+ assert.doesNotMatch(html,/Como chegar|instagram.com/)
+ const briefing=fs.readFileSync(new URL('../Briefing.html',import.meta.url),'utf8')
+ assert.ok(briefing.includes(formatAddress.toString()))
+ assert.doesNotMatch(briefing,/id=maps/)
+})
 test('Briefing vira visual próprio, respeita o que evitar e mantém o texto legível',()=>{
  const lux=rules({...base,references:'Quero algo sofisticado, fundo escuro e detalhes dourados. Evitar rosa.'})
  assert.deepEqual([lux.look,lux.font,lux.tone,lux.accent],['editorial','elegante','escuro','#b8924a'])
@@ -82,8 +105,19 @@ test('Site só aparece depois de publicado e cada empresa mexe apenas no seu',as
  assert.match(area,/class="themed"/);assert.match(area,/Casa a/)
  assert.doesNotMatch((await ask('GET','/cliente?empresa=b')).text,/themed/)
 
- const later=await own('siteedit',{...first.design,headline:'Ainda em prévia'})
+ const later=await own('siteedit',{...first.design,model:'arco',headline:'Ainda em prévia'})
+ assert.match(later.html,/data-model=arco/)
+ assert.match((await ask('GET','/e/a')).text,/data-model=panorama class=/)
  assert.equal(later.changed,true);assert.doesNotMatch((await ask('GET','/e/a')).text,/Ainda em prévia/)
+ const addressParts={street:'Rua do Sol',number:'s/n',district:'Centro',city:'Vitória',state:'ES',country:'Brasil',zip:'29000-000'}
+ const brand={addressParts,color:'#663322',instagram:'@exemplo',photos:Array.from({length:31},()=>({src:pixel,svc:0}))}
+ assert.equal((await own('brand',{...brand,addressParts:{...addressParts,zip:'123'}})).status,400)
+ assert.equal((await own('brand',brand)).status,200)
+ const updated=(await ask('GET','/e/a')).text
+ assert.ok(updated.includes(encodeURIComponent(formatAddress(addressParts))))
+ assert.ok(updated.includes('https://www.instagram.com/exemplo/'))
+ assert.equal((await ask('GET','/e/a/foto/30')).headers['content-type'],'image/png')
+ assert.equal((await ask('GET','/e/a/foto/31')).status,404)
  // Foto retirada depois da publicação não quebra a página.
  db.prepare("UPDATE companies SET cfg=json_set(cfg,'$.photos',json('[]')) WHERE id=?").run(a.id)
  assert.equal((await ask('GET','/e/a')).status,200)
