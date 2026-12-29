@@ -3,8 +3,8 @@ const esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll
 const fmt=x=>x.split('-').reverse().join('/'),time=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0')
 const money=x=>x.toLocaleString('pt-BR',{style:'currency',currency:'BRL'}),plus=(d,n)=>{let x=new Date(d+'T12:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)}
 const btn=(text,action,id='',cls='')=>`<button type=button data-act="${action}" data-id="${id}" class="${cls}">${text}</button>`,send=t=>`<button class="action wide">${t}</button>`
-const field=(label,n,type='text',v='')=>`<label>${label}<input name="${n}" type="${type}" required value="${esc(v)}" ${type==='password'?'minlength=12 maxlength=128':''}></label>`
-const email=field('E-mail','email','email'),pass=field('Senha · mínimo de 12 caracteres','pass','password'),empty='<article>Nada por aqui ainda.</article>'
+const field=(label,n,type='text',v='')=>`<label>${label}<input name="${n}" type="${type}" required value="${esc(v)}" ${type==='password'?'minlength=8 maxlength=128':''}></label>`
+const email=field('E-mail','email','email'),pass=field('Senha · mínimo de 8 caracteres','pass','password'),empty='<article>Nada por aqui ainda.</article>'
 const slugField=()=>slug?`<input type=hidden name=slug value="${esc(slug)}">`:field('Identificador da empresa','slug')
 let state,c,tab=0,timer,editing,registering=false,request=0
 const slug=inApp?inApp[1]:new URLSearchParams(location.search).get('empresa')

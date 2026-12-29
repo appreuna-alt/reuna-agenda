@@ -148,7 +148,7 @@ $('brief').onsubmit=async e=>{e.preventDefault();$('done').textContent=$('err').
  c.photos=[];let cover=await picture($('cover').files[0]);if(cover)c.photos.push({svc:0,src:cover,caption:'@capa'})
  for(let [i,input] of [...document.querySelectorAll('#services input[type=file]')].entries())for(let file of input.files){c.photos.push({svc:i,caption:c.services[i].title,src:await picture(file,false,true)})}
  const pass=$('senha').value
- if(pass.length<12||pass.length>128)throw Error('Crie uma senha de 12 a 128 caracteres.')
+ if(pass.length<8||pass.length>128)throw Error('Crie uma senha de 8 a 128 caracteres.')
  if(pass!==$('repetir').value)throw Error('As senhas precisam ser iguais.')
  if(!$('aceite').checked)throw Error('Confirme a autorização para enviar o briefing.')
  if(new Blob([JSON.stringify(c)]).size>10500000)throw Error('As imagens excedem o tamanho permitido. Remova ou reduza algumas fotos e tente novamente.')
@@ -352,7 +352,7 @@ function show(focus=true){
  })
  fields.insertAdjacentHTML('beforeend','<h2>Acesso da empresa</h2><p>Responsável e e-mail de acesso</p>')
  fields.append($('owner'),$('email'))
- fields.insertAdjacentHTML('beforeend','<label>Senha (mínimo de 12 caracteres)<input autocomplete=new-password type=password id=senha minlength=12 maxlength=128 required></label><label>Repita a senha<input autocomplete=new-password type=password id=repetir required></label><p><label><input type=checkbox id=waConsent> Quero que a assistente virtual da Reúna me chame no WhatsApp comercial informado, agora com a prévia do site e depois quando a assinatura for ativada, com o nome e a logo da empresa, se disponível. Sou responsável por esse número. Opcional. Para parar, responda SAIR.</label></p><p><label><input type=checkbox id=aceite> Autorizo a Reúna a receber este briefing por e-mail e armazená-lo para avaliar o pedido, personalizar a agenda e o site, inclusive com inteligência artificial, e entrar em contato. Tenho permissão para usar as imagens e li o <a target=_blank href="/privacidade">aviso de privacidade</a>.</label></p>')
+ fields.insertAdjacentHTML('beforeend','<label>Senha (mínimo de 8 caracteres)<input autocomplete=new-password type=password id=senha minlength=8 maxlength=128 required></label><label>Repita a senha<input autocomplete=new-password type=password id=repetir required></label><p><label><input type=checkbox id=waConsent> Quero que a assistente virtual da Reúna me chame no WhatsApp comercial informado, agora com a prévia do site e depois quando a assinatura for ativada, com o nome e a logo da empresa, se disponível. Sou responsável por esse número. Opcional. Para parar, responda SAIR.</label></p><p><label><input type=checkbox id=aceite> Autorizo a Reúna a receber este briefing por e-mail e armazená-lo para avaliar o pedido, personalizar a agenda e o site, inclusive com inteligência artificial, e entrar em contato. Tenho permissão para usar as imagens e li o <a target=_blank href="/privacidade">aviso de privacidade</a>.</label></p>')
  }else if(k==='model'){
  modelPicker(fields)
  }else if(k==='services'){

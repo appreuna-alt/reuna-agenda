@@ -91,6 +91,8 @@ test('Três planos, envio sem senha e acesso real por sessão após vencimentos,
  })
  const invalid={cfg:{...examples[0],address:'Salão'},owner:'Exemplo',email:'teste@example.invalid',pass:'somente-teste-123',consent:true}
  assert.equal((await submit(invalid,'192.0.2.1')).status,400)
+ const short=await submit({...invalid,cfg:examples[0],pass:'1234567'},'192.0.2.2')
+ assert.equal(short.status,400);assert.match(short.error,/8 a 128/)
  const typo=await submit({...invalid,cfg:examples[0],email:'teste@gmail.xom'},'192.0.2.1')
  assert.equal(typo.status,400);assert.match(typo.error,/@gmail\.com/)
  for(const [i,id] of ['ARzNoAX','Uvilj9J','9zcRuRJ'].entries()){
@@ -98,7 +100,7 @@ test('Três planos, envio sem senha e acesso real por sessão após vencimentos,
   cfg.whatsapp='2799999100'+i
   if(i===1){cfg.services=[cfg.services[0],{...cfg.services[0],title:'Exclusivo'}];cfg.people=[{role:'Designer',svcs:[0,1]},{role:'Assistente',svcs:[0]}]}
   if(i===0)cfg.logo='data:image/png;base64,iVBORw0KGgoAAA=='
-  const body={cfg,waConsent:i!==2,owner:'Exemplo',email:'teste'+i+'@example.invalid',pass:'somente-teste-123',consent:true}
+  const body={cfg,waConsent:i!==2,owner:'Exemplo',email:'teste'+i+'@example.invalid',pass:i===2?'12345678':'somente-teste-123',consent:true}
   const result=await submit(body)
   orders.push({result,body})
   assert.equal(result.status,200,result.error)

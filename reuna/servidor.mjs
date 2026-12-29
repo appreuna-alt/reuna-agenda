@@ -38,7 +38,7 @@ function check(x,message='Acesso negado.',code=403){if(!x)throw Object.assign(ne
 const rand=()=>randomBytes(24).toString('base64url'),digest=t=>createHash('sha256').update(t).digest('hex')
 let busyHashes=0
 async function hash(p,salt=rand()){
- check(typeof p==='string'&&p.length>=12&&p.length<=128,'Use uma senha de 12 a 128 caracteres.',400)
+ check(typeof p==='string'&&p.length>=8&&p.length<=128,'Use uma senha de 8 a 128 caracteres.',400)
  check(busyHashes<4,'Tente novamente em alguns segundos.',429)
  busyHashes++
  let v
