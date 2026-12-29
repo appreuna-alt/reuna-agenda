@@ -272,6 +272,53 @@ if(process.env.RENDER){
 }
 const port=Number(process.env.PORT||18845),base=process.env.RENDER_EXTERNAL_HOSTNAME||'127.0.0.1:'+port
 const origin=(process.env.RENDER_EXTERNAL_HOSTNAME?'https://':'http://')+base
+db.exec(`CREATE TABLE IF NOT EXISTS password_links(
+ uid INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+ token TEXT UNIQUE NOT NULL, stamp TEXT NOT NULL, created INTEGER NOT NULL, expires INTEGER NOT NULL);
+ CREATE TRIGGER IF NOT EXISTS drop_password_link AFTER UPDATE OF hash,email ON users
+ WHEN NEW.hash!=OLD.hash OR NEW.email!=OLD.email
+ BEGIN DELETE FROM password_links WHERE uid=OLD.id; END;`)
+const resetStamp=u=>digest(JSON.stringify([u.role,u.company,u.hash,u.email]))
+function requestLink(role,b){
+ const email=textValue(b.email,151).toLowerCase()
+ if(email.length>150||!/^[^\s@,;:<>"]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(email))return
+ const u=one(`SELECT u.*,c.slug FROM users u LEFT JOIN companies c ON c.id=u.company
+ WHERE u.role=? AND u.email=? AND (u.role!='cliente' OR c.slug=?)`,role,email,textValue(b.slug,40))
+ const now=Date.now()
+ run('DELETE FROM password_links WHERE expires<=?',now)
+ if(!u||one('SELECT 1 FROM password_links WHERE uid=? AND created>?',u.id,now-60000))return
+ const key=rand(),token=digest(key)
+ run('INSERT OR REPLACE INTO password_links VALUES(?,?,?,?,?)',u.id,token,resetStamp(u),now,now+900000)
+ const link=origin+'/'+role+(role==='cliente'?'?empresa='+encodeURIComponent(u.slug):'')+'#redefinir='+key
+ sendMail({to:email,subject:'Reúna · Redefinição de senha',text:[
+  'Recebemos um pedido para alterar sua senha de acesso à Reúna.',
+  'Abra o link abaixo para criar uma nova senha. Ele vale por 15 minutos e só pode ser usado uma vez.',
+  link,'Se você não pediu essa alteração, ignore este e-mail. Sua senha continua a mesma.'
+ ].join('\n\n')}).catch(()=>{
+  run('DELETE FROM password_links WHERE token=?',token)
+  console.error('Reúna: falha ao enviar link de recuperação.')
+ })
+}
+async function resetPassword(role,b){
+ const token=digest(textValue(b.key,64))
+ function validUser(){
+  const u=one(`SELECT u.*,p.stamp FROM password_links p JOIN users u ON u.id=p.uid
+   LEFT JOIN companies c ON c.id=u.company WHERE p.token=? AND p.expires>? AND u.role=?
+   AND (u.role!='cliente' OR c.slug=?)`,token,Date.now(),role,textValue(b.tenant,40))
+  check(u&&u.stamp===resetStamp(u),'Link inválido ou expirado. Solicite outro link.',400)
+  return u
+ }
+ validUser()
+ const next=await hash(b.pass)
+ return tx(()=>{
+  const u=validUser()
+  run('DELETE FROM password_links WHERE uid=?',u.id)
+  run('UPDATE users SET hash=? WHERE id=?',next,u.id)
+  run('DELETE FROM sessions WHERE uid=?',u.id)
+  run('INSERT INTO audit(uid,action,ref,at) VALUES(?,?,?,?)',u.id,'reset',u.id,Date.now())
+  return {ok:true}
+ })
+}
 async function api(req,res,role,op,b){
  gate.sweep()
  const cookie='reuna_'+role,token=digest((req.headers.cookie||'').split('; ').find(x=>x.startsWith(cookie+'='))?.slice(cookie.length+1)||'')
@@ -279,6 +326,16 @@ async function api(req,res,role,op,b){
  function session(){return one('SELECT u.id,u.role,u.name,u.email,u.company,c.active,c.cfg FROM sessions s JOIN users u ON s.uid=u.id LEFT JOIN companies c ON u.company=c.id WHERE s.token=? AND s.expires>? AND u.role=?',token,Date.now(),role)}
  function login(uid){let t=rand();run('DELETE FROM sessions WHERE token=? OR expires<=?',token,Date.now());run('INSERT INTO sessions VALUES(?,?,?)',digest(t),uid,Date.now()+28800000);setCookie(t);return {ok:true}}
  if(op==='logout'){run('DELETE FROM sessions WHERE token=?',token);setCookie('');return {}}
+ if(op==='forgot'){
+  throttle(req,'forgot',5)
+  check(sendMail,'Recuperação por e-mail indisponível. Entre em contato com o suporte.',400)
+  requestLink(role,b)
+  return {ok:true}
+ }
+ if(op==='reset'){
+  throttle(req,'reset',10)
+  return resetPassword(role,b)
+ }
  if(op==='login'||op==='register'){
  throttle(req,'auth',18)
  if(op==='register'){
@@ -557,7 +614,7 @@ const server=http.createServer(async(req,res)=>{
  }
  if(path==='/empresa.webmanifest'){res.setHeader('Content-Type','application/manifest+json');return res.end(JSON.stringify({name:'Reúna Empresa',short_name:'Reúna',start_url:'/empresa',scope:'/',display:'standalone',theme_color:'#4455de',icons}))}
  if(path==='/briefing'){res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");res.setHeader('Content-Type','text/html;charset=utf-8');return res.end(fs.readFileSync(root+'Briefing.html','utf8').replace(/<label><input type=checkbox id=waConsent>[^<]+<\/label>/,wa.configured?'$&':'<small>Você receberá a confirmação de acesso por e-mail.</small>'))}
- const landingAssets={'/publico/modelos.mjs':['modelos.mjs','text/javascript'],'/publico/site.css':['site.css','text/css'],'/publico/inicio.css':['inicio.css','text/css'],'/publico/inicio.js':['inicio.js','text/javascript'],'/publico/Favicon.svg':['Favicon.svg','image/svg+xml'],...Object.fromEntries([180,192,512].map(n=>['/publico/Icone-'+n+'.png',['Icone-'+n+'.png','image/png']])),'/publico/Reuna-branco.svg':['Reuna-branco.svg','image/svg+xml'],...Object.fromEntries(['unhas','Cereja','cabelo2','sobrancelhas1','barbearia1','massagem1','fisio1'].map(n=>['/publico/'+n+'.jpg',[n+'.jpg','image/jpeg']]))}
+ const landingAssets={'/publico/senhas.js':['senhas.js','text/javascript'],'/publico/modelos.mjs':['modelos.mjs','text/javascript'],'/publico/site.css':['site.css','text/css'],'/publico/inicio.css':['inicio.css','text/css'],'/publico/inicio.js':['inicio.js','text/javascript'],'/publico/Favicon.svg':['Favicon.svg','image/svg+xml'],...Object.fromEntries([180,192,512].map(n=>['/publico/Icone-'+n+'.png',['Icone-'+n+'.png','image/png']])),'/publico/Reuna-branco.svg':['Reuna-branco.svg','image/svg+xml'],...Object.fromEntries(['unhas','Cereja','cabelo2','sobrancelhas1','barbearia1','massagem1','fisio1'].map(n=>['/publico/'+n+'.jpg',[n+'.jpg','image/jpeg']]))}
  if(landingAssets[path]){let [name,mime]=landingAssets[path];res.setHeader('Content-Type',mime);return res.end(fs.readFileSync(root+'publico/'+name))}
  if(path==='/publico/Reuna.svg'){res.setHeader('Content-Type','image/svg+xml');return res.end(fs.readFileSync(root+'Reuna.svg'))}
  let file=({'/privacidade':'privacidade.html','/app.js':'app.js','/app.css':'app.css'})[path]||(path==='/'?'index.html':app||['/admin','/empresa','/cliente'].includes(path)?'app.html':null)

@@ -20,7 +20,7 @@ export async function restore(source,target){
   await pipeline(fs.createReadStream(path.join(source,'base.gz')),createGunzip(),fs.createWriteStream(file,{flags:'wx',mode:0o600}))
   verify(file)
   const d=new DatabaseSync(file)
-  try{d.exec('DELETE FROM sessions; PRAGMA wal_checkpoint(TRUNCATE)')}finally{d.close()}
+  try{d.exec('DROP TRIGGER IF EXISTS drop_password_link; DROP TABLE IF EXISTS password_links; DELETE FROM sessions; PRAGMA wal_checkpoint(TRUNCATE)')}finally{d.close()}
   const keys=JSON.parse(fs.readFileSync(path.join(source,'push-keys.json')))
   if(!keys.publicKey||!keys.privateKey)throw Error('Chaves ausentes')
   fs.writeFileSync(path.join(target,'push-keys.json'),JSON.stringify(keys),{mode:0o600,flag:'wx'})

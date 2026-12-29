@@ -20,7 +20,25 @@ async function api(op,data={}){
  return x
 }
 function home(){main.innerHTML=`<section class=hero><em>Agenda e retornos</em><h1>Qual é a sua área?</h1><p>Escolha onde entrar. Cada espaço tem sua própria conta e sessão.</p></section><div class=grid>${Object.entries(labels).map(([k,n],i)=>`<article><em>0${i+1}</em><h2>${n}</h2><p>${['Cadastre empresas e acompanhe pedidos de suporte.','Gerencie reservas, clientes e retornos da equipe.','Escolha um horário ou acompanhe suas próximas visitas.'][i]}</p><a class="btn action" href="/${k}">Entrar →</a></article>`).join('')}</div>`}
-function login(){document.body.classList.remove("personal","owner");document.body.style.removeProperty('--brand');main.innerHTML=`<div class=login><em>Reúna / ${labels[role]}</em><h1>${registering?'Criar conta':'Boas-vindas.'}</h1><form method=post class=panel id=${registering?'register':'login'}>${registering?slugField()+field('Como podemos chamar você?','name'):''}${role==='cliente'&&!registering?slugField():''}${email+pass+send(registering?'Criar conta e entrar':'Entrar')}${role==='cliente'?btn(registering?'Já tenho conta':'Cadastrar com link da empresa','registering'):''}</form><a href="/">Outras áreas</a></div>`}
+const readRecoveryKey=()=>location.hash.match(/^#redefinir=([a-zA-Z0-9_-]{32})$/)?.[1]
+let recoveryKey=readRecoveryKey()
+addEventListener('hashchange',()=>{
+ const key=readRecoveryKey()
+ if(!key||!role)return
+ recoveryKey=key;state=null;registering=false
+ history.replaceState(null,'',location.pathname+location.search)
+ recovery('reset')
+})
+function recovery(step){
+ const first=step==='forgot',reset=step==='reset'
+ const title=first?'Esqueci minha senha':reset?'Crie uma nova senha':'Confira seu e-mail'
+ const note=first?'Informe o e-mail cadastrado para receber um link de recuperação.':reset?'Use de 8 a 128 caracteres. Os outros acessos serão encerrados.':'Se houver uma conta com esses dados, você receberá um link válido por 15 minutos. Confira também o spam. Para pedir outro link, aguarde um minuto.'
+ const fields=first?(role==='cliente'?slugField():'')+email+send('Enviar link de recuperação'):reset?field('Nova senha','pass','password')+field('Repita a nova senha','confirm','password')+send('Salvar nova senha'):''
+ main.innerHTML=`<div class="login recuperar"><em>Reúna / ${labels[role]}</em><h1 tabindex="-1">${title}</h1><p>${note}</p>${fields?`<form method=post class=panel id=${step}>${fields}</form>`:''}${!first?btn('Solicitar outro link','forgot','','esqueci'):''}${btn('Voltar ao login','backlogin')}</div>`
+ main.querySelectorAll('input[type=password]').forEach(x=>x.autocomplete='new-password')
+ main.querySelector('h1').focus()
+}
+function login(){document.body.classList.remove("personal","owner");document.body.style.removeProperty('--brand');main.innerHTML=`<div class=login><em>Reúna / ${labels[role]}</em><h1>${registering?'Criar conta':'Boas-vindas.'}</h1><form method=post class=panel id=${registering?'register':'login'}>${registering?slugField()+field('Como podemos chamar você?','name'):''}${role==='cliente'&&!registering?slugField():''}${email+pass+send(registering?'Criar conta e entrar':'Entrar')}${!registering?btn('Esqueci minha senha','forgot','','esqueci'):''}${role==='cliente'?btn(registering?'Já tenho conta':'Cadastrar com link da empresa','registering'):''}</form><a href="/">Outras áreas</a></div>`}
 const stat=(n,t)=>`<article><small>${t}</small><strong class=stat>${n}</strong></article>`
 const support=()=>`<h2>Atendimento</h2>${role==='empresa'?'<form id=ticket class=panel><label>Novo pedido ao Estúdio Amaral<textarea name=text maxlength=500 required placeholder="Descreva sua dúvida sem dados de clientes"></textarea></label>'+send('Enviar ao painel geral')+'</form>':''}${state.tickets.map(t=>`<article><em>${esc(t.slug)} · ${t.closed?'Resolvido':'Aberto'}</em><p>${esc(t.body)}</p>${role==='admin'?btn(t.closed?'Reabrir':'Resolver','resolve',t.id):''}</article>`).join('')||empty}`
 async function picture(file,logo=false){
@@ -281,6 +299,13 @@ main.onclick=async e=>{
  if(act.startsWith('site')){await siteAct(act,id);return}
  if(act==='appcopy'){await appCopy();return}
  if(act==='menu'){tab=-1;paint();scrollTo(0,0);return}
+ if(act==='forgot'){
+  const old=$('login'),saved=old?new FormData(old):null
+  recoveryKey=null;recovery('forgot')
+  if(saved)for(const key of ['email','slug'])if(saved.get(key))$('forgot').elements[key].value=saved.get(key)
+  return
+ }
+ if(act==='backlogin'){recoveryKey=null;registering=false;login();return}
  if(act==='registering'){registering=!registering;login();return}
  if(act==='photo'){photoOpen(id);return}
  if(act==='tab'){tab=id;await load();scrollTo(0,0);if(role==='empresa'&&!tab)centerDay();return}
@@ -298,6 +323,12 @@ main.onsubmit=async e=>{
  e.preventDefault();let f=e.target,fd=new FormData(f),data=Object.fromEntries(fd),[op,id]=f.id.split('-')
  e.submitter.disabled=true
  try{
+ if(op==='forgot'){await api(op,data);recovery('sent');return}
+ if(op==='reset'){
+  if(data.pass!==data.confirm)throw Error('As senhas precisam ser iguais.')
+  await api(op,{key:recoveryKey,pass:data.pass})
+  recoveryKey=null;registering=false;state=null;login();toast('Senha alterada. Entre com a nova senha.');return
+ }
  if(op.startsWith('site')){await siteSave(op,data);return}
  if(id)data.id=+id
  if(op==='entry'){
@@ -333,7 +364,7 @@ main.onsubmit=async e=>{
  }catch(e){toast(e.message)}finally{e.submitter.disabled=false}
 }
 if(role==='cliente')setInterval(async()=>{if(!state)return;try{let m=await api('messages');if(m.some(x=>!state.messages.some(y=>y.tag===x.tag)))toast('Novo aviso em sua conta. Abra Avisos para conferir.');state.messages=m;if($('counter'))$('counter').innerHTML=badge();if(tab===2&&!$('slots'))$('body').innerHTML=messages()}catch{}},60000)
-if(role){registering=role==='cliente'&&!!slug&&tab!==2;load().then(()=>{if(role==='empresa'&&!state.pending)centerDay()}).catch(e=>{login();if(e.message!=='Entre para continuar.')toast(e.message)})}else home()
+if(role&&recoveryKey){history.replaceState(null,'',location.pathname+location.search);recovery('reset')}else if(role){registering=role==='cliente'&&!!slug&&tab!==2;load().then(()=>{if(role==='empresa'&&!state.pending)centerDay()}).catch(e=>{login();if(e.message!=='Entre para continuar.')toast(e.message)})}else home()
 
 if(role==='cliente')setInterval(async()=>{
  if(!state||document.hidden||tab===4)return
