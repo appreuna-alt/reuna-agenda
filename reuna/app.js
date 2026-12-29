@@ -38,7 +38,7 @@ function recovery(step){
  main.querySelectorAll('input[type=password]').forEach(x=>x.autocomplete='new-password')
  main.querySelector('h1').focus()
 }
-function login(){document.body.classList.remove("personal","owner");document.body.style.removeProperty('--brand');main.innerHTML=`<div class=login><em>Reúna / ${labels[role]}</em><h1>${registering?'Criar conta':'Boas-vindas.'}</h1><form method=post class=panel id=${registering?'register':'login'}>${registering?slugField()+field('Como podemos chamar você?','name'):''}${role==='cliente'&&!registering?slugField():''}${email+pass+send(registering?'Criar conta e entrar':'Entrar')}${!registering?btn('Esqueci minha senha','forgot','','esqueci'):''}${role==='cliente'?btn(registering?'Já tenho conta':'Cadastrar com link da empresa','registering'):''}</form><a href="/">Outras áreas</a></div>`}
+function login(){document.body.classList.remove("personal","owner");document.body.style.removeProperty('--brand');main.innerHTML=`<div class=login><em>Reúna / ${labels[role]}</em><h1>${registering?'Criar conta':'Boas-vindas.'}</h1><form method=post class=panel id=${registering?'register':'login'}>${registering?slugField()+field('Como podemos chamar você?','name'):''}${role==='cliente'&&!registering?slugField():''}${email+pass+send(registering?'Criar conta e entrar':'Entrar')}${!registering?btn('Esqueci minha senha','forgot','','esqueci'):''}${role==='cliente'?btn(registering?'Já tenho conta':'Cadastrar com link da empresa','registering'):''}</form>${role==='empresa'?'<p>Nova empresa? <a href="/briefing">Teste por 15 dias grátis</a>. Depois, implantação única + mensalidade.</p>':''}<a href="/">Outras áreas</a></div>`}
 const stat=(n,t)=>`<article><small>${t}</small><strong class=stat>${n}</strong></article>`
 const support=()=>`<h2>Atendimento</h2>${role==='empresa'?'<form id=ticket class=panel><label>Novo pedido ao Estúdio Amaral<textarea name=text maxlength=500 required placeholder="Descreva sua dúvida sem dados de clientes"></textarea></label>'+send('Enviar ao painel geral')+'</form>':''}${state.tickets.map(t=>`<article><em>${esc(t.slug)} · ${t.closed?'Resolvido':'Aberto'}</em><p>${esc(t.body)}</p>${role==='admin'?btn(t.closed?'Reabrir':'Resolver','resolve',t.id):''}</article>`).join('')||empty}`
 async function picture(file,logo=false){
@@ -128,6 +128,7 @@ function billInfo(b){
 function monthlyPanel(){
  const b=state.billing
  if(!b)return ''
+ if(b.trialUntil)return `<article><h2>15 dias grátis</h2><p>Teste até ${new Date(b.trialUntil).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'})}. Para continuar, pague ${money(b.setup)} de implantação uma única vez e ${money(b.price)} por mês. Sem pagamento, a agenda pausa ao fim do teste.</p></article>`
  if(b.internal)return '<article><h2>Acesso interno permanente</h2><p>Sem mensalidade e sem data de vencimento.</p></article>'
  return `<article><h2>Mensalidade · ${money(b.price)}</h2>${billInfo(b)}
  ${state.monthly?`<p>Para renovar automaticamente, escolha cartão de crédito e use ${esc(b.contact)}. A primeira mensalidade será cobrada na contratação.</p><a class="btn action" href="${esc(state.monthly)}">Assinar na Kiwify</a><p>Já assinou? Atualize a página após a confirmação. Não repita o pagamento.</p>`:b.status==='Em dia'?'':b.status==='Cancelada'?'<p>A renovação foi encerrada. Sua agenda segue disponível até o fim do período pago.</p>':'<p>Confira a cobrança na Kiwify ou fale com a Reúna antes de pagar novamente.</p>'}</article>`
@@ -247,10 +248,10 @@ function paint(){
  <div class=row>${btn('Atualizar','refresh')+btn('Sair','logout')}</div></section>`
  return
  }
- const why=state.billing.status==='A confirmar'?'O período pago terminou e ainda não recebemos a confirmação da renovação.':state.hold
+ const why=state.hold==='Implantação após teste'?'Seus 15 dias grátis terminaram. Para continuar, pague R$ '+setup[o.plan]+' de implantação uma única vez. Depois, assine o plano por R$ '+fees[o.plan]+'/mês.':state.billing.status==='A confirmar'?'O período pago terminou e ainda não recebemos a confirmação da renovação.':state.hold
  main.innerHTML=`<section class=login><em>${esc(state.name)} · ${plans[o.plan]}</em><h1>Agenda pausada</h1>
  <p>${esc(why)}</p><p>Seus dados e reservas estão preservados. O acesso volta automaticamente assim que a Kiwify confirmar a regularização de todas as pendências.</p>
- ${state.checkout?`<p>Use o e-mail ${esc(o.contact)}.</p><a class="btn action" href="${esc(state.checkout)}">${state.setup?'Regularizar implantação · R$ '+setup[o.plan]:'Assinar novamente · R$ '+fees[o.plan]+'/mês'}</a>`:'<p>Abra o e-mail da assinatura da Kiwify e use Gerenciar assinatura para conferir o pagamento ou atualizar a forma de cobrança.</p>'}
+ ${state.checkout?`<p>Use o e-mail ${esc(o.contact)}.</p><a class="btn action" href="${esc(state.checkout)}">${state.hold==='Implantação após teste'?'Pagar implantação · R$ '+setup[o.plan]:state.setup?'Regularizar implantação · R$ '+setup[o.plan]:'Assinar novamente · R$ '+fees[o.plan]+'/mês'}</a>`:'<p>Abra o e-mail da assinatura da Kiwify e use Gerenciar assinatura para conferir o pagamento ou atualizar a forma de cobrança.</p>'}
  <p>Já pagou? Aguarde a confirmação. Não pague de novo.</p><a href="mailto:appreuna@gmail.com">Falar com a Reúna</a>
  <div class=row>${btn('Atualizar','refresh')+btn('Sair','logout')}</div></section>`
  return

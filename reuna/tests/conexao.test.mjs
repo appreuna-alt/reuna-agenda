@@ -50,10 +50,10 @@ test('Briefing monta o layout e chama a pessoa; cada empresa conecta o próprio 
  const cid=db.prepare("SELECT id FROM companies WHERE slug='casa-a'").get().id
  assert.equal(db.prepare('SELECT source FROM sites WHERE company=?').get(cid).source,'regras')
  const draft=await ask('GET',a.preview)
- assert.equal(draft.status,200);assert.match(draft.text,/Casa casa-a/);assert.match(draft.text,/Continuar para o pagamento/);assert.match(draft.headers['x-robots-tag'],/noindex/)
+ assert.equal(draft.status,200);assert.match(draft.text,/Casa casa-a/);assert.match(draft.text,/15 dias grátis/);assert.match(draft.headers['x-robots-tag'],/noindex/)
  assert.doesNotMatch(draft.text,/observação interna|href="\/cliente|src="\/e\//)
  assert.equal((await ask('GET',a.preview+'/foto/0')).headers['content-type'],'image/png');assert.equal((await ask('GET',a.preview+'/foto/5')).status,404)
- assert.equal((await ask('GET','/previa/'+'0'.repeat(36))).status,404);assert.equal((await ask('GET','/e/casa-a')).status,404,'O site público só abre depois da ativação')
+ assert.equal((await ask('GET','/previa/'+'0'.repeat(36))).status,404);assert.equal((await ask('GET','/e/casa-a')).status,302,'Durante o teste, o link abre a agenda enquanto o site é rascunho')
 
  assert.equal(sent.length,1);assert.equal(sent[0].to,'5527999991001');assert.equal(sent[0].template.name,'reuna_briefing_v1')
  assert.deepEqual(sent[0].template.components[0].parameters.slice(1).map(x=>x.text),['Lia','Casa casa-a'])
@@ -70,7 +70,7 @@ test('Briefing monta o layout e chama a pessoa; cada empresa conecta o próprio 
  db.prepare("DELETE FROM wa_brief WHERE company<>?").run(cid)
  assert.match((await say('oi','99999','552799991001')).text.body,/pedido de Casa casa-a[\s\S]*1 Ver a prévia/)
  assert.ok((await say('1','99999','552799991001')).text.body.includes(a.preview))
- assert.ok((await say('2','99999','552799991001')).text.body.includes(a.checkout))
+ assert.ok((await say('2','99999','552799991001')).text.body.includes('15 dias grátis'))
  assert.doesNotMatch((await say('1','99999','5511988887777')).text.body,/previa|Casa/)
 
  // Conexão pela empresa

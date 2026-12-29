@@ -182,11 +182,11 @@ const onChange=(id,initial=false)=>{gate.sync(id,initial);wa.activate(id);setImm
 // O que a assistente da Reúna pode informar a quem enviou o briefing.
 function guide(cid){
  const p=one('SELECT p.plan,p.ref,c.active,json_extract(c.cfg,\'$.name\') name FROM pedidos p JOIN companies c ON c.id=p.company WHERE p.company=?',cid),token=site.invited(cid)
- return {name:p.name,active:!!p.active,preview:token?origin+'/previa/'+token:'',checkout:!p.active&&latest(cid)?.reason==='Em análise'?checkoutURL(p.plan,'implantacao',p.ref):''}
+ return {trial:gate.trial(cid)>Date.now()&&!gate.internal(cid),name:p.name,active:!!p.active,preview:token?origin+'/previa/'+token:'',checkout:!p.active&&['Em análise','Implantação após teste'].includes(latest(cid)?.reason)?checkoutURL(p.plan,'implantacao',p.ref):''}
 }
 const recurring=billing({db,one,all,run,tx,monthly,onChange})
 const paid=payments({db,one,run,tx,latest,subscribe,price,monthly,awaitingFirst:id=>!!one('SELECT 1 FROM requires_monthly WHERE company=?',id)&&recurring.view(id).status==='Sem assinatura',token:process.env.KIWIFY_WEBHOOK_TOKEN,mail:outbox,recurring,onChange})
-const gate=access({db,one,all,run,tx,latest,subscribe,recurring})
+const gate=access({db,one,all,run,tx,latest,subscribe,recurring,monthly})
 const wa=whatsapp({db,one,all,run,tx,check,digest,clock,recurring,today,plus,slots,reservation,addUser,guide})
 setInterval(wa.drain,15000).unref()
 setImmediate(wa.drain)
@@ -243,17 +243,17 @@ async function onboard(b,req){
  check(!prev,'Já existe uma solicitação com esse e-mail. Entre na área da empresa.',409)
  check(fs.statfsSync(dir).bavail*fs.statfsSync(dir).bsize>70000000,'Espaço insuficiente. Contate a Reúna.',503)
  const cid=createCompany(cfg,email,h),ref=rand()
- run('UPDATE companies SET active=0 WHERE id=?',cid)
- subscribe(cid,'Pausada',Math.round(monthly[plan]*100),'Em análise')
+ const trialUntil=Date.now()+15*86400000
+ subscribe(cid,'Ativa',0,'Teste de 15 dias')
  run('INSERT INTO pedidos VALUES(?,?,?,?,?,?,?,?)',cid,new Date().toISOString(),owner,email,stored,plan,'privacidade-v2',ref)
  run('INSERT INTO requires_monthly VALUES(?)',cid)
+ run('INSERT INTO trial_access VALUES(?,?)',cid,trialUntil)
  const token=site.invite(cid)
  if(b.waConsent===true)wa.consent(cid,cfg.whatsapp,token)
- const checkout=checkoutURL(plan,'implantacao',ref)
- check(checkout,'Pagamento indisponível. Tente novamente em instantes.',409)
+
  outbox.add(cid)
  setImmediate(outbox.drain);setImmediate(wa.drain)
- return {plan,ref,setup:price[plan],monthly:monthly[plan],checkout,preview:token?'/previa/'+token:''}
+ return {plan,ref,setup:price[plan],monthly:monthly[plan],checkout:'',trialUntil,preview:token?'/previa/'+token:''}
  })
 }
 function throttle(req,scope,n){
@@ -418,6 +418,7 @@ async function api(req,res,role,op,b){
   p.internal=gate.internal(p.company)
   p.billing=recurring.view(p.company)
   p.payment=setupStatus(one,p.company)
+  if(!p.internal&&gate.trial(p.company)>Date.now())p.payment='15 dias grátis'
   for(const kind of ['briefing','welcome']){
    const m=one('SELECT attempts,accepted FROM '+kind+'_mail WHERE company=?',p.company)
    p[kind]=!m?'—':m.accepted?'Aceito pelo Gmail':m.attempts?'Aguardando nova tentativa':'Na fila'
@@ -432,6 +433,7 @@ async function api(req,res,role,op,b){
   if(gate.internal(cid))r.billing={internal:true,status:'Acesso interno',price:0}
   else{
   r.billing=recurring.view(cid)
+  if(gate.trial(cid)>Date.now())r.billing={status:'15 dias grátis',trialUntil:gate.trial(cid),setup:price[p.plan]}
   r.billing.price=monthly[p.plan]
   r.billing.contact=one('SELECT contact FROM pedidos WHERE company=?',cid).contact
   if(r.billing.status==='Sem assinatura'&&one("SELECT 1 FROM setup_paid WHERE company=? AND result='ativada'",cid)&&!one('SELECT 1 FROM recurring_events WHERE company=? AND review=1',cid)) r.monthly=checkoutURL(p.plan,'mensalidade',p.ref)
@@ -612,8 +614,8 @@ const server=http.createServer(async(req,res)=>{
    res.setHeader('Content-Type',type);return res.end(Buffer.from(data,'base64'))
   }
   const x=site.preview(draft[1]);check(x,'Prévia não encontrada ou vencida. Entre na área da empresa.',404)
-  const pay=guide(x.company).checkout
-  const bar=`<div style="position:sticky;top:0;z-index:9;background:#1D2132;color:#fff;padding:12px 5%;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;justify-content:space-between;font:16px/1.4 'Helvetica Neue',Arial,sans-serif"><span>Prévia do seu site, montada com o seu briefing. Só quem tem este link vê.</span><a style="background:#4455DE;color:#fff;padding:11px 18px;border-radius:8px;text-decoration:none;font-weight:600" href="${pay?pay.replaceAll('&','&amp;'):'/empresa'}">${pay?'Continuar para o pagamento':'Entrar no painel'}</a></div>`
+  const {checkout:pay,trial}=guide(x.company)
+  const bar=`<div style="position:sticky;top:0;z-index:9;background:#1D2132;color:#fff;padding:12px 5%;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;justify-content:space-between;font:16px/1.4 'Helvetica Neue',Arial,sans-serif"><span>${trial?'15 dias grátis. Se continuar, você paga a implantação uma vez e a mensalidade do plano.':'Prévia do seu site. Só quem tem este link vê.'}</span><a style="background:#4455DE;color:#fff;padding:11px 18px;border-radius:8px;text-decoration:none;font-weight:600" href="${pay?pay.replaceAll('&','&amp;'):'/empresa'}">${pay?'Continuar para o pagamento':'Entrar no painel'}</a></div>`
   res.setHeader('Content-Type','text/html;charset=utf-8');return res.end(x.html.replace(/<body[^>]*>/,m=>m+bar))
  }
  if(path==='/conectar'){

@@ -55,7 +55,7 @@ export function payments({db,one,run,tx,latest,subscribe,price,monthly,token,mai
      !one("SELECT 1 FROM setup_paid WHERE company=? AND result='ativada'",p.company)
     if(e.Customer?.email?.trim?.().toLowerCase()!==p.contact)result='E-mail divergente'
     else if(!Number.isSafeInteger(amount)||(!discounted&&amount!==price[p.plan]*100)||e.Commissions?.currency&&e.Commissions.currency!=='BRL')result='Verificar valor'
-    else if(current?.status!=='Pausada'||!['Em análise','Implantação reembolsada','Implantação contestada'].includes(current.reason)||one('SELECT active FROM companies WHERE id=?',p.company).active)result='Conferir pagamento adicional'
+    else if(current?.status!=='Pausada'||!['Em análise','Implantação após teste','Implantação reembolsada','Implantação contestada'].includes(current.reason)||one('SELECT active FROM companies WHERE id=?',p.company).active)result='Conferir pagamento adicional'
     else {
      if(!awaitingFirst(p.company)){
       run('UPDATE companies SET active=1 WHERE id=?',p.company)

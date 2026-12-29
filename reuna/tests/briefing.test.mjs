@@ -105,7 +105,8 @@ test('Três planos, envio sem senha e acesso real por sessão após vencimentos,
   const result=await submit(body)
   orders.push({result,body})
   assert.equal(result.status,200,result.error)
-  assert.equal(result.checkout,'https://pay.kiwify.com.br/'+id+'?sck='+result.ref)
+  assert.equal(result.checkout,'')
+  assert.ok(Math.abs(result.trialUntil-Date.now()-15*86400000)<10000)
   if(!i){assert.equal((await submit(body)).status,409);release()}
  }
  for(let i=0;i<20&&messages.length<3;i++)await new Promise(r=>setTimeout(r,20))
@@ -131,6 +132,13 @@ test('Três planos, envio sem senha e acesso real por sessão após vencimentos,
   req.on('error',no);req.end(JSON.stringify(body))
  })
  const submitLogin=(data,op='login',cookie='',role='empresa')=>post(role,op,data,cookie)
+ const trialDb=new DatabaseSync(path.join(tmp,'reuna.sqlite'))
+ t.after(()=>trialDb.close())
+ const trialLogin=await submitLogin(orders[0].body)
+ const trialState=()=>submitLogin({},'state',trialLogin.cookie)
+ assert.equal((await trialState()).billing.trialUntil,orders[0].result.trialUntil)
+ trialDb.exec('UPDATE trial_access SET until_ms=0')
+ assert.equal((await trialState()).checkout,'https://pay.kiwify.com.br/ARzNoAX?sck='+orders[0].result.ref)
  const count=()=>read.prepare('SELECT count(*) n FROM companies WHERE active=1').get().n
  for(const [i,{body,result}] of orders.entries()){
   const approved={webhook_event_type:'order_approved',order_status:'paid',order_id:randomUUID(),TrackingParameters:{sck:result.ref},Customer:{email:body.email},Product:{product_id:'6d9e1fb0-fd01-11f1-848b-51a5152e16dd'},Commissions:{charge_amount:[14900,29900,49900][i],currency:'BRL'}}
@@ -144,7 +152,7 @@ test('Três planos, envio sem senha e acesso real por sessão após vencimentos,
   assert.deepEqual(responses,[200,200])
   assert.equal(count(),i)
   assert.equal(waCalls.length,i)
-  assert.equal(read.prepare('SELECT reason FROM auto_hold ORDER BY company DESC LIMIT 1').get().reason,'Primeira mensalidade')
+  assert.equal(read.prepare('SELECT reason FROM auto_hold JOIN pedidos USING(company) WHERE ref=?').get(result.ref).reason,'Primeira mensalidade')
   if(i===0){
    const login=await submitLogin(body)
    const pending=await submitLogin({},'state',login.cookie)
@@ -159,7 +167,7 @@ test('Três planos, envio sem senha e acesso real por sessão após vencimentos,
   Object.assign(orders[i],{first,sid,sub})
   assert.equal(await notify(first,token,'/kiwify/mensalidade'),200)
   assert.equal(count(),i+1)
-  assert.equal(read.prepare("SELECT count(*) n FROM contracts WHERE status='Ativa'").get().n,i+1)
+  assert.equal(read.prepare("SELECT count(*) n FROM contracts WHERE status='Ativa' AND fee>0").get().n,i+1)
   const welcome=messages.filter(m=>m.to===body.email)
   assert.equal(welcome.length,1)
   assert.ok(welcome[0].text.includes('/cliente?empresa='+body.cfg.slug))

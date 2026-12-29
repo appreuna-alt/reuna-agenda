@@ -155,14 +155,13 @@ $('brief').onsubmit=async e=>{e.preventDefault();$('done').textContent=$('err').
  const r=await fetch('/api/empresa/pedido',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cfg:c,email:$('email').value.trim(),owner:$('owner').value.trim(),pass,plan:chosenPlan,consent:true,waConsent:!!$('waConsent')?.checked})})
  const b=await r.json()
  if(!r.ok)throw Error(b.error)
- if(!b.checkout)throw Error('O briefing foi recebido, mas o checkout está indisponível. Fale com a Reúna antes de enviar novamente.')
- $('done').textContent=b.preview?'Briefing recebido. Seu site já foi montado. Abrindo a prévia…':'Briefing recebido. Abrindo o pagamento seguro na Kiwify…'
+ $('done').textContent='Seus 15 dias grátis começaram. Abrindo '+(b.preview?'a prévia…':'o painel…')
  const payment=document.createElement('a')
- payment.href=b.checkout
- payment.textContent='Continuar para o pagamento'
+ payment.href='/empresa'
+ payment.textContent='Entrar no painel'
  $('done').append(' ',payment)
  $('next').hidden=$('prev').hidden=true
- location.assign(b.preview||b.checkout)
+ location.assign(b.preview||'/empresa')
  }catch(e){$('err').textContent=e.message}}
 const query=new URLSearchParams(location.search)
 const planAsked=['0','1','2'].includes(query.get('plano'))
@@ -215,7 +214,7 @@ async function colorsFrom(file){
 function swatches(cols){return '<div class="swatches">'+cols.map(v=>'<button type=button style="border-top:28px solid '+v+'" onclick="$(\'color\').value=\''+v+'\';show(false)">'+v.toUpperCase()+'</button>').join('')+'</div>'}
 
 const steps=[
-['name','Como se chama o seu negócio?','Use o nome que seus clientes conhecem. A implantação começa em R$ 149 e a mensalidade em R$ 69,90. O pedido só será enviado na última etapa.'],
+['name','Como se chama o seu negócio?','Use o nome que seus clientes conhecem. Teste por 15 dias grátis. Depois, implantação única a partir de R$ 149 e mensalidade a partir de R$ 69,90. O pedido só será enviado na última etapa.'],
 ['sector','Em que área você trabalha?','Escolha uma sugestão ou escreva o seu segmento.'],
 ['slug','Qual será o seu link?','Use letras minúsculas, números e hífens. Este é o final do seu link de cadastro.'],
 ['identity','O que você já tem da sua marca?','Não precisa ter uma paleta pronta. Podemos partir do que você tem hoje.'],
@@ -261,7 +260,7 @@ const skip=k=>k==='skills'?crewRows().length<2:k==='team'&&planAsked&&chosenPlan
 const svcName=r=>r.querySelector('input').value.trim()||'Serviço'
 function planSwitch(text,plan){
  $('err').textContent=text
- const b=document.createElement('button');b.type='button';b.textContent='Mudar para o plano '+planNames[plan]+' · R$ '+setupPrice[plan]+' + R$ '+monthPrice[plan]+'/mês'
+ const b=document.createElement('button');b.type='button';b.textContent='15 dias grátis · Depois, plano '+planNames[plan]+' · R$ '+setupPrice[plan]+' + R$ '+monthPrice[plan]+'/mês'
  b.onclick=()=>{chosenPlan=plan;show(false)};$('err').append(b)
 }
 function morePeople(){
@@ -336,14 +335,14 @@ function show(focus=true){
  fields.replaceChildren()
  $('err').textContent=$('done').textContent=''
  let [k,title,hint]=steps[pos],x=controls[k]
- $('group').textContent=starting?'Sua empresa':['Identidade','Equipe e horários','Catálogo','Experiência','Contato','Revisão'][pos<at('team')?0:pos<at('services')?1:pos<at('club')?2:pos<at('address')?3:pos<at('review')?4:5]
+ $('group').textContent=starting?'15 dias grátis':['Identidade','Equipe e horários','Catálogo','Experiência','Contato','Revisão'][pos<at('team')?0:pos<at('services')?1:pos<at('club')?2:pos<at('address')?3:pos<at('review')?4:5]
  const seen=steps.filter((s,i)=>i===pos||!skip(s[0])),number=seen.indexOf(steps[pos])+1+(reg&&pos>0?2:0),total=seen.length+(reg?2:0)
  $('count').textContent=number+' de '+total
  $('progress').style.width=number/total*100+'%'
  $('prev').disabled=pos===0&&!editingReview
- $('next').textContent=k==='review'?(reg?'Enviar briefing e ver meu site':'Baixar briefing'):editingReview?'Voltar à revisão':'Continuar'
+ $('next').textContent=k==='review'?(reg?'Começar meus 15 dias grátis':'Baixar briefing'):editingReview?'Voltar à revisão':'Continuar'
  if(k==='review'){
- if(reg){const size=crewRows().length,n=rows().length;let plan=Math.max(chosenPlan,size>4||n>20?2:size>1||n>10?1:0);hint+=' Plano '+planNames[plan]+' · R$ '+setupPrice[plan]+' de implantação e R$ '+monthPrice[plan]+'/mês para ativar a agenda. Sem frete. Ao enviar, sua conta será criada, você verá a prévia do seu site e poderá seguir para o pagamento na Kiwify. Use o mesmo e-mail no pagamento para identificar seu pedido. Depois de pagar a implantação, assine o plano no painel da empresa. A primeira mensalidade libera a agenda. A cobrança se renova todo mês.'}
+ if(reg){const size=crewRows().length,n=rows().length;let plan=Math.max(chosenPlan,size>4||n>20?2:size>1||n>10?1:0);hint+=' Plano '+planNames[plan]+' · 15 dias grátis a partir do envio. Hoje você não paga nada. Para continuar depois, pague R$ '+setupPrice[plan]+' de implantação uma única vez e R$ '+monthPrice[plan]+'/mês. Sem pagamento, a agenda pausa ao fim do teste.'}
 
  steps.slice(0,-1).forEach(([key],i)=>{
  if(key==='skills'&&skip(key))return
