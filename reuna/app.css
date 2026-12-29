@@ -30,3 +30,117 @@ body,input,button,select,textarea,h1,h2,h3,.hero h1{font-family:'Helvetica Neue'
 .themed .personalHero{background:var(--s-brand);color:var(--s-on);border-radius:var(--s-r)}.themed .personalHero .current{background:var(--s-on);color:var(--s-brand);border-color:var(--s-on)}.themed .personalHero .folio{background:none;color:var(--s-on);border-color:var(--s-on)}.themed .home span{background:var(--s-brand);color:var(--s-on)}.themed .pill{background:var(--s-soft);color:var(--s-ink)}.themed .track{background:var(--s-line)}.themed .track div{background:var(--s-brand)}.themed .summary{background:none}.logo.own{display:flex;align-items:center;gap:10px;font-size:22px;color:var(--s-ink)}.logo.own img{width:46px;height:46px;object-fit:contain;background:white;border-radius:min(var(--s-r),12px)}
 
 .appCard{display:flex;flex-wrap:wrap;gap:24px;align-items:center}.appCard>div{flex:1;min-width:220px}.appQr{width:200px;height:200px;border:1px solid #dfe3f0;border-radius:14px}.appIcon{display:block;width:72px;height:72px;border-radius:17px;margin-bottom:14px;box-shadow:0 4px 14px #1d213226}article ol{padding-left:22px}article ol li{margin-bottom:8px}
+
+/* Área da empresa */
+.owner{--line:#e3e6f0;--muted:#5a647c;background:#f6f7fc}
+.owner main,.owner footer{width:min(1120px,calc(100% - 282px));margin-left:max(248px,calc((100% - 902px)/2))}
+.owner .crmRail{position:fixed;inset:0 auto 0 0;width:216px;padding:24px 15px;background:white;border-right:1px solid var(--line);overflow:auto}
+.owner .crmRail img{width:94px;margin:0 12px}
+.owner :is(.crmRail nav,.crmMenu){display:block;margin:0}
+.owner :is(.crmRail,.crmMenu) small{margin:20px 12px 6px;font-size:11px;text-transform:uppercase;font-weight:600;letter-spacing:1.2px;color:var(--muted)}
+.owner :is(.crmRail,.crmMenu) button{display:flex;align-items:center;gap:12px;width:100%;border:none;border-radius:10px;padding:10px 12px;margin:1px 0;color:#414a61;font-weight:500;min-height:39px}
+.owner :is(.crmRail,.crmMenu) button[aria-current]{background:#ebeeff;color:#3546c4;font-weight:700}
+.owner :is(.crmRail,.crmMenu) button[data-act=logout]{margin-top:16px;border-top:1px solid var(--line);border-radius:0}
+.owner :is(.crmRail,.ownerTop,.crmMenu) svg{width:18px;height:18px}
+.owner .ownerTop{padding:18px 0;margin-bottom:22px;border-bottom:1px solid var(--line);flex-wrap:nowrap}
+.owner .ownerName{font-size:17px;letter-spacing:-.4px}
+.owner .ownerName b{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.owner .ownerName :is(span,img){display:grid;place-items:center;width:36px;height:36px;border-radius:12px;background:white;flex-shrink:0;color:#3546c4;font-weight:bold;object-fit:contain}
+.owner .ownerTop>div+div{display:flex;gap:8px;flex-shrink:0}
+.owner :is(.ownerTop,.crmTitle) button{display:flex;align-items:center;padding:0 14px;min-height:40px;margin:0;border-radius:12px}
+.owner .ownerTop button[data-act=refresh]{padding:10px;border-color:var(--line)}
+.owner #body h2{font-size:22px;letter-spacing:-.7px}
+.owner .crmOverview{position:relative}
+.owner .crmOverview>details{margin:0}
+.owner .crmOverview>details>summary{position:absolute;top:1px;right:0;font-size:14px;color:#3546c4}
+.owner .crmStats{display:grid;grid-template-columns:1fr 1.25fr 1fr;gap:14px;margin:0 0 20px}
+.owner :is(.crmStats>div,.agenda,.crmDirectory,.crmGroup,.crmMenu){background:white;border:1px solid var(--line);border-radius:18px;padding:18px;box-shadow:0 3px 8px #252c5e04}
+.owner .crmStats>div{display:grid;grid-template-columns:auto 1fr;align-items:center;column-gap:14px}
+.owner .crmStats svg{grid-row:span 2;box-sizing:content-box;padding:11px;border-radius:15px;background:#eef0ff;color:#4455de}
+.owner .crmStats div:nth-child(2) svg{background:#e5f6f2;color:#167665}
+.owner .crmStats div:last-child svg{background:#fff0df;color:#ad551e}
+.owner .crmStats strong{font-size:25px;letter-spacing:-.7px;line-height:1.2}
+.owner #body small:not(.agWeek small){color:var(--muted)}
+.owner .agenda{padding:20px}
+.owner .agTop,.owner .agTop>div{align-items:center}
+.owner .agTop h2{margin:0}
+.owner .agPick{font-size:0}
+.owner .agTop :is(button,input),.owner .crmTeam select{margin:0;padding:8px 12px;border-color:var(--line);font-size:14px;min-height:38px}
+.owner .agWeek{margin:14px 0 0;padding:5px;background:#f6f7fc;border-radius:15px}
+.owner .agWeek button[aria-current]{background:#4455de}
+.owner .crmTeam{margin:12px 0}
+.owner .crmTeam select{width:auto;max-width:45%;color:#37415a}
+.owner .agScroll{border-radius:12px;max-height:61vh}
+.owner .agJob{padding:4px 8px;background:#e8edff;border-radius:7px;color:#253879}
+.owner .agJob.done{background:#def5ed;color:#115b4f;border-color:#27927a}
+.owner .agJob.late{background:#fff0df;color:#893f0d;border-color:#d78028}
+.owner #body>.agenda~details{font-size:14px;padding:6px}
+.owner .crmTitle h2{margin:0}
+.owner .crmSearch{margin:18px 0;font-size:14px;color:#3645bd}
+.owner .crmSearch input{margin:0;width:min(440px,100%);color:#1d2132}
+.owner .crmDirectory{padding:0 18px}
+.owner .record{margin:0}
+.owner .record+.record,.owner .crmVisit{border-top:1px solid var(--line)}
+.owner .record>summary{display:grid;grid-template-columns:2fr .65fr 1fr 1.4fr auto;gap:10px;align-items:center;padding:16px 0;font-size:15px}
+.owner .record summary::-webkit-details-marker{display:none}
+.owner .record summary:after{content:'⌄';color:#4455de}
+.owner .record[open] summary:after{transform:rotate(180deg)}
+.owner .record small{font-size:13px;font-weight:400}
+.owner .record>div,.owner #noClients{padding:14px 0;font-size:14px}
+.owner .crmVisit{margin-top:12px;padding-top:12px}
+.owner .crmVisit details{margin:0;font-size:14px;color:#3546c4}
+.owner :is(.crmGroup,.crmTitle) span{display:inline-block;background:#eef0ff;color:#3746bc;font-size:13px;padding:2px 9px;border-radius:12px;vertical-align:middle}
+@media(max-width:1050px){
+ .owner .crmStats svg{display:none}
+ .owner .crmStats>div{display:block}
+ .owner .crmStats strong{font-size:21px}
+}
+@media(max-width:900px){
+ .owner .crmRail{display:none}
+ .owner main,.owner footer{width:94%;margin-inline:auto}
+ .owner{padding-bottom:80px}
+ .owner .ownerBar{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;inset:auto 0 0;margin:0;background:white;border-top:1px solid var(--line);z-index:7;padding:5px 4px max(5px,env(safe-area-inset-bottom))}
+ .owner .ownerBar button{border:0;margin:0;padding:6px 0;font-size:12px;font-weight:400;display:flex;flex-direction:column;align-items:center;gap:2px;color:#4a5164}
+ .owner .ownerBar button[aria-current]{color:#3645bd;font-weight:700}
+ .owner .crmMenu small{margin-top:8px}
+ .owner #toast{bottom:84px}
+}
+.owner .crmSwipe{display:none}
+.owner .agJob span{white-space:normal;flex-shrink:2}
+.owner .agJob b{flex-shrink:0}
+@media(max-width:640px){
+ .owner .agGrid{--agWidth:calc((100% - 48px)/2)}
+ .owner .crmSwipe{display:block;font-size:11px;text-align:right;margin:0 0 5px}
+ .owner .agJob{padding:3px 4px}
+ .owner .agJob b{white-space:normal}
+ .owner .ownerTop{padding:12px 0;margin-bottom:16px}
+ .owner .ownerName{gap:6px;font-size:15px}
+ .owner .ownerName :is(span,img){width:30px;height:30px}
+ .owner #body h2{font-size:19px}
+ .owner .crmStats{gap:0;background:white;border:1px solid var(--line);border-radius:14px;margin-bottom:14px;grid-template-columns:1fr 1.25fr 1fr;padding:12px 0}
+ .owner .crmStats>div{padding:0 3px;text-align:center;box-shadow:none;border:0;border-radius:0}
+ .owner .crmStats>div+div{border-left:1px solid var(--line)}
+ .owner .crmStats strong{font-size:clamp(15px,4.5vw,20px)}
+ .owner .crmStats small{font-size:12px;line-height:1.2;min-height:30px;display:flex;align-items:center;justify-content:center}
+ .owner .agenda{padding:12px 9px}
+ .owner #body .agTop h2{font-size:16px}
+ .owner .agTop,.owner .agTop>div,.owner .crmTeam{gap:4px}
+ .owner .agTop :is(input,button),.owner .crmTeam select{font-size:13px;padding:5px;min-height:34px}
+ .owner .agWeek{grid-template-columns:24px repeat(7,1fr) 24px;gap:1px;padding:3px;margin-top:10px}
+ .owner .agWeek button{padding:5px 0;font-size:15px;border-radius:10px}
+ .owner .crmTeam{margin:8px 0;flex-wrap:nowrap}
+ .owner .agInfo{font-size:12px;margin:0}
+ .owner .agScroll{max-height:max(325px,calc(100dvh - 450px))}
+ .owner .record>summary{grid-template-columns:1fr 1fr auto;gap:6px;padding:12px 0;font-size:14px}
+ .owner .record summary span:last-child small{display:inline;margin-right:6px}
+ .owner .record summary span:nth-child(2) small,.owner .record summary span:nth-child(3) small{display:inline;margin-right:6px}
+ .owner .record summary small{font-size:12px}
+ .owner .record summary span:first-child{grid-column:1/3}
+ .owner .record summary span:last-child{grid-column:1/3}
+ .owner .record summary:after{grid-column:3;grid-row:1}
+}
+@media(max-width:370px){
+ .owner .ownerName span{display:none}
+ .owner .crmStats small{font-size:11px}
+ .owner .agTop{flex-wrap:wrap}
+}

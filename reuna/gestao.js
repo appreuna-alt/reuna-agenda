@@ -3,8 +3,15 @@ if(appSlug||['/empresa','/cliente'].includes(location.pathname)){
  const link=document.createElement('link');link.rel='manifest';link.href=location.pathname==='/empresa'?'/empresa.webmanifest':'/cliente.webmanifest?empresa='+encodeURIComponent(appSlug||new URLSearchParams(location.search).get('empresa')||'');document.head.append(link)
  if(appSlug)document.querySelector('link[rel=apple-touch-icon]').href='/app/'+appSlug+'/icone.png'
 }
+function todayOverview(){
+ const day=state.jobs.filter(j=>j.day===state.today&&j.status!=='cancelado')
+ const late=new Set(pendingVisits().filter(j=>j.due<state.today).map(j=>j.client))
+ const metrics=[['Atendimentos',day.length,8],['Valor agendado',reais(day.reduce((n,j)=>n+j.cents,0)),5],['Retorno em atraso',late.size,9]]
+ return `<div class=crmOverview><h2>Resumo de hoje</h2><details><summary>Ver detalhes</summary>${morningPanel()}</details>
+ <div class=crmStats>${metrics.map(([title,value,g])=>`<div>${glyph(g)}<small>${title}</small><strong>${value}</strong></div>`).join('')}</div></div>`
+}
 function morningPanel(){
- return `<article class="morning"><small>HOJE · HORÁRIO DE BRASÍLIA</small><h2>Resumo de hoje</h2><p>${esc(state.summary)}</p>
+ return `<article class="morning"><small>HOJE · HORÁRIO DE BRASÍLIA</small><p>${esc(state.summary)}</p>
  ${state.morning?'<details><summary>Resumo desta manhã</summary>'+esc(state.morning)+'</details>':''}
  <details><summary>Avisos diários às 7h</summary><p>Ativar substitui a conta de avisos deste navegador. O aviso mostra o nome da empresa e a quantidade de atendimentos. Abra o painel para consultar os valores. No iPhone, adicione o painel à Tela de Início e abra pelo ícone.</p>${btn('Ativar neste aparelho','pushOn')+btn('Testar aviso','pushTest')+btn('Desativar','pushOff')}</details></article>`
 }
@@ -25,16 +32,20 @@ async function deviceNotice(enable,test=false){
 }
 const reais=n=>money(n/100)
 function clientRecords(){
- return `<article><h2>Clientes · ${state.clients.length}</h2><a href="/cliente?empresa=${c.slug}" target="_blank">Abrir cadastro de cliente</a> ${btn('+ Novo cliente','agclient','','action')}<label>Buscar por nome, telefone ou e-mail<input id="findClient" type="search"></label></article>
- ${state.clients.map(x=>{
+ return `<div class="row crmTitle"><h2>Clientes <span>${state.clients.length}</span></h2>${btn('+ Novo cliente','agclient','','action')}</div>
+ <div class="row crmSearch"><input id="findClient" type="search" aria-label="Buscar clientes" placeholder="Nome, telefone ou e-mail"><a href="/cliente?empresa=${c.slug}" target="_blank">Abrir cadastro de cliente ↗</a></div>
+ <div class=crmDirectory>${state.clients.map(x=>{
  const history=state.jobs.filter(j=>j.client===x.id),done=history.filter(j=>j.done),next=history.filter(j=>j.status==='marcado'&&j.day>=state.today).sort((a,b)=>a.day.localeCompare(b.day)||a.start-b.start)[0]
  const paid=state.ledger.filter(l=>!l.voided&&l.client===x.id&&l.kind==='entrada').reduce((n,l)=>n+l.cents,0)
- return `<article class="record"><h2>${esc(x.name)}</h2><p>${esc(mail(x.email))} · ${esc(x.whatsapp||x.phone||'Sem telefone')}</p><b>${done.length} visitas · ${reais(paid)} recebidos</b><p>Última visita · ${done.length?fmt(done[0].day):'Nenhuma'}<br>Próxima reserva · ${next?fmt(next.day)+' às '+time(next.start):'Sem horário'}</p>
- <details><summary>Histórico · ${history.length}</summary>${history.map(j=>`<p>${fmt(j.day)} · ${esc(c.services[j.svc].title)} · ${esc(c.team[j.staff])} · ${j.status} · ${reais(j.cents)}${j.due?' · Retorno '+fmt(j.due):''}</p>`).join('')}</details></article>`
- }).join('')}`
+ return `<details class=record><summary><span><b>${esc(x.name)}</b><small>${esc(x.whatsapp||x.phone||mail(x.email)||'Sem telefone')}</small></span><span><small>Visitas</small>${done.length}</span><span><small>Recebido</small>${reais(paid)}</span><span><small>Próxima reserva</small>${next?fmt(next.day)+' às '+time(next.start):'Sem horário'}</span></summary>
+ <div><p>${esc(mail(x.email))} · ${esc(x.whatsapp||x.phone||'Sem telefone')}</p><p>Última visita · ${done.length?fmt(done.map(j=>j.day).sort().pop()):'Nenhuma'}</p><b>Histórico · ${history.length}</b>${history.map(j=>`<p>${fmt(j.day)} · ${esc(c.services[j.svc].title)} · ${esc(c.team[j.staff])} · ${j.status} · ${reais(j.cents)}${j.due?' · Retorno '+fmt(j.due):''}</p>`).join('')}</div></details>`
+ }).join('')}<p id=noClients ${state.clients.length?'hidden':''}>${state.clients.length?'Nenhum cliente encontrado.':'Nenhum cliente cadastrado.'}</p></div>`
 }
 document.addEventListener('input',e=>{
- if(e.target.id==='findClient')document.querySelectorAll('.record').forEach(a=>a.hidden=!a.textContent.toLowerCase().includes(e.target.value.trim().toLowerCase()))
+ if(e.target.id!=='findClient')return
+ const query=e.target.value.trim().toLowerCase()
+ document.querySelectorAll('.record').forEach(a=>a.hidden=!a.textContent.toLowerCase().includes(query))
+ $('noClients').hidden=!!document.querySelector('.record:not([hidden])')
 })
 let cashMonth=''
 function cashPanel(){

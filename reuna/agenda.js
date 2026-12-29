@@ -39,14 +39,15 @@ function company(){
   return html
  }
  const now=agDay===state.today&&state.now>=from&&state.now<=to?`<i class=agNow style="top:${y(state.now)}px"></i>`:''
- return `<section class=agenda><div class=agTop><h2>${month[0].toUpperCase()+month.slice(1)}</h2><div>${btn('Hoje','agday',state.today)}<label class=agPick>Ir para a data<input type=date id=agPick value="${agDay}"></label></div></div>
+ return `${todayOverview()}<section class=agenda><div class=agTop><h2>${month[0].toUpperCase()+month.slice(1)}</h2><div>${btn('Hoje','agday',state.today)}<label class=agPick>Ir para a data<input type=date id=agPick value="${agDay}"></label></div></div>
  <div class=agWeek><button type=button data-act=agday data-id="${plus(agDay,-7)}" aria-label="Semana anterior">‹</button>${weekday.map((n,i)=>{const d=plus(first,i),busy=state.jobs.some(j=>j.day===d&&j.status==='marcado');return `<button type=button data-act=agday data-id="${d}" ${d===agDay?'aria-current=date':''} class="${d===state.today?'today ':''}${c.week.includes(i)?'':'shut'}"><small>${n}</small>${+d.slice(8)}<i class="${busy?'dot':''}"></i></button>`}).join('')}<button type=button data-act=agday data-id="${plus(agDay,7)}" aria-label="Próxima semana">›</button></div>
- ${people().length>1?`<div class=agWho>${btn('Todos','agwho','',agWho===null?'selected':'')}${people().map(i=>btn(esc(c.team[i]),'agwho',i,agWho===i?'selected':'')).join('')}</div>`:''}
- <p class=agInfo>${weekday[dow(agDay)]}, ${fmt(agDay)} · ${list.length} ${list.length===1?'atendimento':'atendimentos'}${open?'':' · Fechado nesse dia'}</p>
- <div class=agScroll><div class=agGrid style="grid-template-columns:48px repeat(${cols.length},minmax(132px,1fr))"><span></span>${cols.map(i=>'<b class=agName>'+esc(c.team[i])+'</b>').join('')}
+ <div class="row crmTeam"><p class=agInfo>${weekday[dow(agDay)]}, ${fmt(agDay)} · ${list.length} ${list.length===1?'atendimento':'atendimentos'}${open?'':' · Fechado nesse dia'}</p>
+ ${people().length>1?`<select aria-label="Filtrar por profissional" id=agTeam><option value="">Toda a equipe</option>${people().map(i=>`<option value="${i}" ${agWho===i?'selected':''}>${esc(c.team[i])}</option>`).join('')}</select>`:''}</div>
+ ${cols.length>2?'<small class=crmSwipe>Deslize para ver a equipe →</small>':''}
+ <div class=agScroll><div class=agGrid style="grid-template-columns:48px repeat(${cols.length},minmax(var(--agWidth,132px),1fr))"><span></span>${cols.map(i=>'<b class=agName>'+esc(c.team[i])+'</b>').join('')}
  <div class=agHours style="height:${y(to)}px">${hours.map(t=>`<small style="top:${y(t)}px">${time(t)}</small>`).join('')}</div>${cols.map(i=>`<div class=agCol style="height:${y(to)}px;background-size:100% ${60*PX}px">${cell(i)}${now}</div>`).join('')}</div></div>
- <button type=button class=agPlus data-act=agplus aria-label="Adicionar">+</button></section>
- ${morningPanel()}<details><summary>Todas as reservas em aberto · ${active().length}</summary>${jobs(active())}</details><details><summary>Histórico e cancelamentos</summary>${jobs(state.jobs.filter(j=>j.status!=='marcado'))}</details>`
+ </section>
+ <details><summary>Todas as reservas em aberto · ${active().length}</summary>${jobs(active())}</details><details><summary>Histórico e cancelamentos</summary>${jobs(state.jobs.filter(j=>j.status!=='marcado'))}</details>`
 }
 function sheet(title,html){
  $('sheet')?.remove()
@@ -112,13 +113,14 @@ function agendaData(op,f,fd,data){
 function centerDay(){
  const box=document.querySelector('.agScroll');if(!box)return
  const mark=box.querySelector('.agNow')||box.querySelector('.agJob')
- if(mark)box.scrollTop=Math.max(0,parseFloat(mark.style.top)-90)
+ if(mark)box.scrollTop=Math.max(0,parseFloat(mark.style.top)-115)
 }
 document.addEventListener('input',e=>{
  if(e.target.id==='agFind'){const f=e.target.form,was=f.client.value;f.client.innerHTML=clientOptions(e.target.value);f.client.value=was;if(!f.client.value)f.client.value='';f.client.dispatchEvent(new Event('change',{bubbles:true}))}
  if(['start','minutes'].includes(e.target.name))endLabel()
 })
 document.addEventListener('change',e=>{
+ if(e.target.id==='agTeam'){agWho=e.target.value===''?null:+e.target.value;paint();centerDay();return}
  if(e.target.id==='agPick'&&e.target.value){agDay=e.target.value;paint();centerDay();return}
  const f=e.target.closest?.('#sheet form');if(!f)return
  if(e.target.name==='client'){const on=e.target.value==='new';$('agNew').hidden=!on;$('agNew').querySelectorAll('input').forEach(i=>i.disabled=!on)}

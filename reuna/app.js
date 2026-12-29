@@ -165,8 +165,17 @@ function item(j){
  return `<article class=accent><em>${fmt(j.day)}　·　${time(j.start)} – ${time(j.end)}</em><h2>${role==='empresa'?esc(j.name):esc(s.title)}</h2><p>${role==='empresa'?esc(s.title)+' · ':''}${esc(c.team[j.staff])} · ${money(j.cents==null?s.price:j.cents/100)}</p>${pending?`<small>Aviso de retorno ${j.consent?'autorizado':'desligado'}</small>${role==='empresa'?(can?`<form id="finish-${j.id}" class=inline><label>Retorno em dias · 0 sem retorno<input type=number min=0 max=365 required name=days value="${s.repeat}"></label><button class=action>Concluir${c.club?' + 1 selo':''}</button></form>`:''):btn('Remarcar','move',j.id,'action')+(j.consent?btn('Desligar aviso','off',j.id):'')}${btn('Cancelar','cancel',j.id)}`:`<span class=pill>${j.status}${j.stamp?' · +1 selo':''}</span>`}</article>`
 }
 const jobs=arr=>'<div class=grid>'+(arr.map(item).join('')||empty)+'</div>'
-function crm(){let groups=[[],[],[],[]];state.jobs.filter(j=>j.due).forEach(j=>groups[j.due<state.today?1:j.due<=plus(state.today,7)?0:3].push(j));groups[2]=active()
- return groups.map((a,i)=>`<article><h2>${['Próximos 7 dias','Em atraso','Agendamentos ativos','Mais adiante'][i]} · ${a.length}</h2>${a.sort((x,y)=>(x.due||x.day).localeCompare(y.due||y.day)).map(j=>`<div class=list><b>${esc(j.name)}</b> · ${esc(c.services[j.svc].title)}<small>${fmt(j.due||j.day)} · ${i===2?time(j.start):j.notice?'Aviso autorizado':'Sem aviso'}</small>${j.due?`<form class=inline id="return-${j.id}"><label>Alterar retorno<input type=date required name=day min=${state.today} value=${j.due}></label><button>Salvar data</button></form>`:''}</div>`).join('')}</article>`).join('')}
+function pendingVisits(){
+ const booked=new Set(active().filter(j=>j.day>=state.today).map(j=>j.client+':'+j.svc))
+ return state.jobs.filter(j=>j.due&&!booked.has(j.client+':'+j.svc))
+}
+function crm(){
+ const groups=[[],[],active(),[],[]],pending=new Set(pendingVisits())
+ state.jobs.filter(j=>j.due).forEach(j=>groups[!pending.has(j)?4:j.due<state.today?1:j.due<=plus(state.today,7)?0:3].push(j))
+ const labels=['Próximos 7 dias','Em atraso','Agendamentos ativos','Mais adiante','Já reagendados']
+ return `<h2>Retornos</h2>`+[1,0,3,4,2].map(i=>`<details class=crmGroup ${i===(groups[1].length?1:0)&&groups[i].length?'open':''}><summary>${labels[i]} <span>${groups[i].length}</span></summary>
+ ${groups[i].sort((x,y)=>(x.due||x.day).localeCompare(y.due||y.day)).map(j=>`<div class="row crmVisit"><div><b>${esc(j.name)}</b><small>${esc(c.services[j.svc].title)} · ${fmt(j.due||j.day)} · ${i===2?time(j.start):j.notice?'Aviso autorizado':'Sem aviso'}</small></div>${j.due?`<details><summary>Alterar retorno</summary><form class=inline id="return-${j.id}"><label>Nova data<input type=date required name=day min=${state.today} value=${j.due}></label><button>Salvar data</button></form></details>`:''}</div>`).join('')||'<small>Nenhum registro nesta lista.</small>'}</details>`).join('')
+}
 function settings(){return `<form id=settings class=panel><h2>Expediente da equipe</h2><div class=days>${['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'].map((d,i)=>`<label><input type=checkbox name=week value=${i} ${c.week.includes(i)?'checked':''}> ${d}</label>`).join('')}</div><div class=inline>${field('Abertura','open','time',time(c.open))+field('Fechamento','end','time',time(c.end))}</div><label>Política de remarcação<textarea name=policy maxlength=500 required>${esc(c.policy)}</textarea></label><label><input type=checkbox name=club ${c.club?'checked':''}> Cartão fidelidade</label>${send('Salvar expediente')}</form><article><h2>Catálogo</h2>${c.services.map(x=>`<p>${esc(x.title)} · ${x.minutes} min · ${money(x.price)}</p>`).join('')}</article>${teamForm()}`}
 function member(i,name='',p={role:'',svcs:c.services.map((_,k)=>k)}){
  return `<fieldset class=member data-i="${i??''}" data-was="${esc(name)}"><div class=inline><label>Nome<input class=who required maxlength=40 value="${esc(name)}" placeholder="Ex. Ana"></label><label>Função<input class=role required maxlength=40 value="${esc(p.role)}" placeholder="Ex. Manicure"></label></div><small>Serviços que essa pessoa faz</small><div class=days>${c.services.map((s,k)=>`<label><input type=checkbox value=${k} ${p.svcs.includes(k)?'checked':''}> ${esc(s.title)}</label>`).join('')}</div>${btn('Retirar da agenda','memberoff')}</fieldset>`
@@ -200,7 +209,12 @@ const glyphs=[
 '<rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18M7 15h4"/>',
 '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-4 3-6 6.5-6s6.5 2 6.5 6M16 5a3.4 3.4 0 0 1 0 6.4M18 14.6c2.3.8 3.5 2.7 3.5 5.4"/>',
 '<path d="M4 7h16M4 12h16M4 17h16"/>',
-'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 2v5M16 2v5M8 14h3"/>'
+'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 2v5M16 2v5M8 14h3"/>',
+'<path d="M20 10a8 8 0 1 0-1 7M20 4v6h-6"/>',
+'<path d="M4 16a9 9 0 1 1 4 4l-5 1zM8 12h.5m3 0h.5m3 0h.5"/>',
+'<rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/>',
+'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 7 0 0 1 16 0"/>'
+
 ]
 function glyph(i){return '<svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+glyphs[i]+'</svg>'}
 function badge(){return state.messages.length?'<b class=count>'+state.messages.length+'</b>':''}
@@ -256,9 +270,15 @@ function paint(){
 function ownerPanel(tabs,body){
  const bar=[[0,'Agenda',8],[2,'Clientes',6],[7,'Caixa',5],[1,'Retornos',2],[-1,'Menu',7]]
  document.body.classList.add('owner')
- main.innerHTML=`<div class="row ownerTop"><div class=ownerName>${c.logo?`<img class=brandlogo alt="" src="${c.logo}">`:''}<b>${esc(c.name)}</b></div><div class=ownerNav>${btn('Atualizar','refresh')+btn('Sair','logout')}</div></div>
- <nav class=ownerNav>${tabs.map((t,i)=>btn(t,'tab',i,i===tab?'selected':'')).join('')}</nav>${tab===tabs.length-1||tab===0&&state.billing&&state.billing.status!=='Em dia'?monthlyPanel():''}
- <div id=body>${tab<0?'<h2>Menu</h2><div class=agMenu>'+tabs.map((t,i)=>btn(t,'tab',i)).join('')+btn('Atualizar','refresh')+btn('Sair','logout')+'</div>':body()}</div>
+ const groups=[['Dia a dia',[0,2,1,7]],['Minha empresa',[5,9,10,8,6]],['Preferências',[3,4,11]]]
+ const icons=[8,9,6,4,10,3,2,5,10,0,11,12]
+ const menu=groups.map(([name,ids])=>`<div><small>${name}</small>${ids.map(i=>`<button type=button data-act=tab data-id=${i} ${tab===i?'aria-current=page':''}>${glyph(icons[i])}${tabs[i]}</button>`).join('')}</div>`).join('')+btn('Sair','logout')
+ const billing=state.billing
+ main.innerHTML=`<aside class=crmRail><img src="/publico/Reuna.svg" alt="Reúna"><nav aria-label="Painel da empresa">${menu}</nav></aside>
+ <div class="row ownerTop"><div class=ownerName>${c.logo?`<img class=brandlogo alt="" src="${esc(c.logo)}">`:`<span>${esc(c.name.slice(0,1))}</span>`}<b>${esc(c.name)}</b></div>
+ <div><button type=button data-act=refresh title="Atualizar" aria-label="Atualizar">${glyph(9)}</button>${tab===0?btn('+ Adicionar','agplus','','action'):''}</div></div>
+ ${tab===tabs.length-1?monthlyPanel():tab===0&&billing&&!billing.internal&&billing.status!=='Em dia'?btn(esc(billing.status)+' · Ver assinatura','tab',tabs.length-1):''}
+ <div id=body>${tab<0?`<nav class=crmMenu aria-label="Menu">${menu}</nav>`:body()}</div>
  <nav class=ownerBar aria-label="Atalhos">${bar.map(([i,t,g])=>`<button type=button data-act=${i<0?'menu':'tab'} data-id=${i} ${tab===i||i<0&&![0,1,2,7].includes(tab)?'aria-current=page':''}>${glyph(g)}${t}</button>`).join('')}</nav>`
 }
 async function load(){state=await api('state');c=state.cfg;paint();if(role==='empresa'&&c&&state.appIcon!==undefined)appIconSync().catch(()=>{});await wanted()}
