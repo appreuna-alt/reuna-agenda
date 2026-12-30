@@ -26,3 +26,29 @@ a.btn,button,.link{transition:transform .24s,background .24s,color .24s,box-shad
 @media(max-width:640px){.actions{gap:15px}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
 .gust>img{object-position:center 4%}
+.progress{position:fixed;inset:0 0 auto;height:3px;background:linear-gradient(90deg,#4052da,#7086ff,#24cfa3);z-index:6;transform-origin:0 0;transform:scaleX(0)}
+.art{background:radial-gradient(ellipse at 65% 76%,#788bfa,#bfcdff 57%,#e4ebff);box-shadow:inset 0 1px 2px #fff,0 30px 80px -45px #4455de88}
+.art img{translate:var(--dx,0) var(--dy,0);transition:translate .7s ease-out}
+.glint{position:absolute;right:13%;top:16%;width:7%;aspect-ratio:1;clip-path:polygon(50% 0,60% 39%,100% 50%,60% 61%,50% 100%,40% 61%,0 50%,40% 39%);background:white;animation:shine 4s ease-in-out infinite}
+.glint.second{left:13%;top:72%;width:5%;animation-delay:-2s}
+@keyframes shine{0%,100%{opacity:.28;transform:scale(.6) rotate(-16deg)}50%{opacity:1;transform:scale(1.05) rotate(12deg)}}
+@keyframes drift{50%{translate:0 -7px}}
+@keyframes orbit{to{transform:rotate(360deg)}}
+.art .ring:after{animation:orbit 95s linear infinite}
+.art .sample{animation:show .7s both,drift 5s 1s ease-in-out infinite}
+.art .booked{animation-delay:.55s,3.2s}
+header .btn{background:#e9fff5;color:#116540;border-color:#b4e6d0}header .btn:hover{background:#126847;color:white}
+h2{letter-spacing:-.035em;font-size:clamp(34px,3.85vw,55px)}
+#fluxo{row-gap:44px}.screen{grid-column:1/-1;display:block;position:relative;background:linear-gradient(140deg,#dbe3ff,#8796ff);overflow:hidden;border-radius:32px;padding:5% 6% 0;aspect-ratio:2.18;isolation:isolate}
+.screen img{width:100%;height:auto;border-radius:14px;transition:transform .65s;box-shadow:0 14px 50px #16236233}.screen:hover img{transform:translateY(-2%)}
+.screen span{position:absolute;bottom:6%;left:50%;transform:translateX(-50%);border-radius:99px;background:#1d2132;color:white;font-weight:620;padding:14px 24px;white-space:nowrap;box-shadow:0 8px 24px #10183038}
+.gust>img{transition:transform .85s}.gust:hover>img{transform:scale(1.025)}
+.try{margin-bottom:22px;color:#4052da;font-size:14px;font-weight:650}.phone{border:1px solid #dfe4ff;box-shadow:0 20px 64px -30px #3547b550}
+#choose{display:inline-flex;max-width:100%;background:#eff2ff;border-radius:20px;padding:5px;margin-top:28px}
+#choose button{font-size:15px;color:#273472;font-weight:620;border:0;background:transparent;border-radius:16px;padding:12px 20px}
+#choose button[aria-pressed=true]{background:#4052da;color:white;box-shadow:0 6px 18px #4052da38}
+.plans article{transition:box-shadow .35s,translate .35s,border-color .35s}.plans .chosen{border-color:#4052da;box-shadow:0 0 0 2px #4052da,0 20px 44px -16px #4052da40;translate:0 -5px}
+#pacotes article .btn:hover,.end a:hover{box-shadow:0 10px 28px #17247140}
+@keyframes arrive{from{opacity:0;transform:translateY(23px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:no-preference){.arrived{animation:arrive .65s cubic-bezier(.18,.64,.24,1) both}details[open] p{animation:show .28s ease-out}.plans article:hover{translate:0 -4px}.plans article+article.arrived{animation-delay:.1s}}
+@media(max-width:790px){.screen{aspect-ratio:1.45;border-radius:18px;padding:4%}.screen span{padding:9px 14px;font-size:13px}#choose button{font-size:14px;padding:10px 12px}.screen img{border-radius:8px}#fluxo{row-gap:26px}.actions .btn{white-space:nowrap}.gust:hover>img{transform:none}}

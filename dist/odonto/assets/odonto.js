@@ -26,3 +26,22 @@ if($('toggle')){
  }}
  chat(0)
 }
+if($('choose')){
+ const choices=[...$('choose').children],cards=[...document.querySelectorAll('.plans article')]
+ choices.forEach((button,i)=>button.onclick=()=>{
+ const selected=button.getAttribute('aria-pressed')!=='true'
+ choices.forEach((b,j)=>{b.setAttribute('aria-pressed',selected&&i===j);cards[j].classList.toggle('chosen',selected&&i===j)})
+ if(selected&&innerWidth<=790)cards[i].scrollIntoView({block:'center'})
+ })
+ const bar=document.querySelector('.progress'),art=document.querySelector('.art')
+ const update=()=>bar.style.transform='scaleX('+Math.min(1,Math.max(0,scrollY/(document.documentElement.scrollHeight-innerHeight)))+')'
+ addEventListener('scroll',update,{passive:true});update()
+ if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
+ const watch=new IntersectionObserver(items=>items.forEach(item=>{if(item.isIntersecting){item.target.classList.add('arrived');watch.unobserve(item.target)}}),{threshold:.06})
+ document.querySelectorAll('.gust,.screen,.docs,.phone,.plans article,.part h2,#fluxo li,.end').forEach(n=>watch.observe(n))
+ if(matchMedia('(pointer:fine)').matches){
+ art.onpointermove=e=>{const r=art.getBoundingClientRect();art.style.setProperty('--dx',((e.clientX-r.left)/r.width-.5)*24+'px');art.style.setProperty('--dy',((e.clientY-r.top)/r.height-.5)*21+'px')}
+ art.onpointerleave=()=>{art.style.removeProperty('--dx');art.style.removeProperty('--dy')}
+ }
+ }
+}
